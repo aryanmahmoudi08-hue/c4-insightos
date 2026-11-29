@@ -6,6 +6,8 @@
  * rather than two that drift apart. Moved here unchanged from
  * _authenticated.leads.tsx.
  */
+import { CallLeadButton } from "@/components/dialer/call-lead-button";
+import { LeadCommsHistory } from "@/components/dialer/lead-comms-history";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
@@ -390,6 +392,7 @@ export function LeadDetail({
           <TabsTrigger value="notes">Notes / Activity</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="transcripts">Transcripts</TabsTrigger>
+          <TabsTrigger value="comms">Calls &amp; texts</TabsTrigger>
         </TabsList>
 
         <TabsContent value="application" className="space-y-3">
@@ -399,6 +402,11 @@ export function LeadDetail({
             </div>
             <div>
               <span className="text-muted-foreground">Phone:</span> {lead.phone ?? "—"}
+              {lead.phone && (
+                <span className="ml-2 inline-block align-middle">
+                  <CallLeadButton leadId={lead.id} phone={lead.phone} />
+                </span>
+              )}
             </div>
             <div>
               <span className="text-muted-foreground">Handle:</span> {lead.handle ?? "—"}
@@ -581,6 +589,14 @@ export function LeadDetail({
               )}
             </div>
           </div>
+        </TabsContent>
+
+        <TabsContent value="comms" className="space-y-3">
+          {orgId && !devBypass ? (
+            <LeadCommsHistory orgId={orgId} leadId={lead.id} />
+          ) : (
+            <p className="text-xs text-muted-foreground">Not available in dev preview.</p>
+          )}
         </TabsContent>
 
         <TabsContent value="transcripts" className="space-y-3">

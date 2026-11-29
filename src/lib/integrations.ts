@@ -187,10 +187,20 @@ export const INTEGRATION_GROUPS: { group: string; blurb: string; items: Integrat
         brand: "#F22F46",
         name: "Twilio",
         kind: "webhook",
-        feeds: "Inbound SMS and voice, call status and recordings.",
-        landsOn: "Legacy Leads · Inbound Dialer",
+        feeds: "The browser dialer (outbound calls, recordings), plus inbound SMS and voice.",
+        landsOn: "Every lead's Calls & texts tab · Inbound Dialer",
         setup:
-          "Four per-event callback URLs — open Show URLs to copy them onto your Twilio number. There is nothing to paste back: the app verifies each request's signature using TWILIO_AUTH_TOKEN, set server-side.",
+          "Set up under Calling & texting below: server keys in Vercel, a TwiML App pointing at AscendOS, and your Twilio number. Every request is checked against TWILIO_AUTH_TOKEN's signature.",
+      },
+      {
+        id: "sendblue",
+        brand: "#2563EB",
+        name: "Sendblue",
+        kind: "manual",
+        feeds: "Texts and iMessages to leads, their replies, STOP opt-outs, and SMS blasts.",
+        landsOn: "SMS Blasts · every lead's Calls & texts tab",
+        setup:
+          "Set up under Calling & texting below: API keys in Vercel, the receive webhook in Sendblue, and your Sendblue line number.",
       },
       {
         id: "discord",

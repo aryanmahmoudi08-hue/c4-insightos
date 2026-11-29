@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CommsSetupPanel } from "@/components/comms-setup-panel";
 import { useState, type CSSProperties } from "react";
 import {
   CalendarDays,
@@ -352,6 +353,17 @@ function IntegrationsPage() {
             </div>
           </section>
         ))}
+
+        {orgId && (
+          <section className="space-y-3">
+            <SlimHeader
+              icon={<PlugZap />}
+              title="Calling & texting"
+              subtitle="Twilio for the dialer, Sendblue for texts and blasts. Setup steps: docs/twilio-sendblue-setup.md"
+            />
+            <CommsSetupPanel orgId={orgId} isAdmin={isAdmin} />
+          </section>
+        )}
 
         <section className="space-y-3">
           <SlimHeader

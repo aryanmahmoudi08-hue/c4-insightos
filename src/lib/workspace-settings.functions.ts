@@ -128,6 +128,26 @@ const NotificationSettings = z.object({
     .default([]),
 });
 
+/** Calling and texting (Twilio dialer, Sendblue). Provider credentials are
+ * server environment variables, never stored here. */
+const CommsSettings = z
+  .object({
+    /** Record dialer calls. The lead hears a recording notice first, which is
+     * what makes recording lawful in all-party-consent states. */
+    recordCalls: z.boolean().default(true),
+    /** New contacts one Sendblue line may text per rolling hour / day. The
+     * defaults are Sendblue's standard-plan caps (docs.sendblue.com/limits);
+     * raise them only if Sendblue has raised the account's limits. */
+    smsPerHour: z.number().int().min(1).max(1000).default(15),
+    smsPerDay: z.number().int().min(1).max(10000).default(50),
+    /** Blasts only send between these local hours (business timezone). */
+    smsSendFromHour: z.number().int().min(0).max(23).default(9),
+    smsSendUntilHour: z.number().int().min(1).max(24).default(20),
+  })
+  .refine((c) => c.smsSendUntilHour > c.smsSendFromHour, {
+    message: "Texting must stop after it starts",
+  });
+
 export const WorkspaceSettingsSchema = z.object({
   content_engine: ContentEngineSettings.default({}),
   alerts: AlertSettings.default({}),
@@ -136,6 +156,7 @@ export const WorkspaceSettingsSchema = z.object({
   eod: EodSettings.default({}),
   scheduling: SchedulingSettings.default({}),
   notifications: NotificationSettings.default({}),
+  comms: CommsSettings.default({}),
 });
 
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
@@ -146,6 +167,7 @@ export type FunnelInstrumentSettingsT = WorkspaceSettings["funnel_instrument"];
 export type EodSettingsT = WorkspaceSettings["eod"];
 export type SchedulingSettingsT = WorkspaceSettings["scheduling"];
 export type NotificationSettingsT = WorkspaceSettings["notifications"];
+export type CommsSettingsT = WorkspaceSettings["comms"];
 
 /** Used wherever settings haven't loaded yet, or by any server logic that
  * wants documented defaults without a round-trip (e.g. tests, cold paths). */
@@ -163,6 +185,7 @@ function parseStoredSettings(raw: Record<string, unknown>): WorkspaceSettings {
     eod: raw.eod ?? {},
     scheduling: raw.scheduling ?? {},
     notifications: raw.notifications ?? {},
+    comms: raw.comms ?? {},
   });
 }
 
@@ -202,6 +225,16 @@ const UpdateInput = z.object({
   eod: EodSettings.partial().optional(),
   scheduling: SchedulingSettings.partial().optional(),
   notifications: NotificationSettings.partial().optional(),
+  comms: z
+    .object({
+      recordCalls: z.boolean(),
+      smsPerHour: z.number().int().min(1).max(1000),
+      smsPerDay: z.number().int().min(1).max(10000),
+      smsSendFromHour: z.number().int().min(0).max(23),
+      smsSendUntilHour: z.number().int().min(1).max(24),
+    })
+    .partial()
+    .optional(),
 });
 
 export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
@@ -230,7 +263,10 @@ export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
       },
       scheduling: { ...current.scheduling, ...(data.scheduling ?? {}) },
       notifications: { ...current.notifications, ...(data.notifications ?? {}) },
+      comms: { ...current.comms, ...(data.comms ?? {}) },
     };
+    if (next.comms.smsSendUntilHour <= next.comms.smsSendFromHour)
+      throw new Error("Texting must stop after it starts");
     const { error: upErr } = await supabase
       .from("organizations")
       .update({ settings: { ...raw, ...next } })

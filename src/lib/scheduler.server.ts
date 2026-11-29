@@ -85,6 +85,16 @@ export async function runSchedulerTick(now: Date = new Date()) {
     tickErrors.push(`retries: ${err instanceof Error ? err.message : String(err)}`);
   }
 
+  // SMS blasts drip out under each line's caps every minute, whatever the
+  // Event Bus subscriptions are (sms-blasts.server.ts).
+  let smsSent = 0;
+  try {
+    const { processSmsBlasts } = await import("./comms/sms-blasts.server");
+    smsSent = (await processSmsBlasts(now)).sent;
+  } catch (err) {
+    tickErrors.push(`sms blasts: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   const { data: subs, error } = await db
     .from("webhook_subscriptions")
     .select("org_id, event_types")
@@ -211,7 +221,7 @@ export async function runSchedulerTick(now: Date = new Date()) {
     results.push({ orgId, fired, skipped, errors });
   }
   if (tickErrors.length) console.error("scheduler:", tickErrors.join("; "));
-  return { at: now.toISOString(), retried, errors: tickErrors, orgs: results };
+  return { at: now.toISOString(), retried, smsSent, errors: tickErrors, orgs: results };
 }
 
 /* ------------------------------------------------------------------ */

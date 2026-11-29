@@ -1,4 +1,6 @@
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { DialerProvider } from "@/components/dialer/dialer-provider";
+import { CallBar } from "@/components/dialer/call-bar";
 import { useEffect } from "react";
 import { MotionConfig } from "motion/react";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
@@ -64,7 +66,12 @@ function AuthedLayout() {
                 BentoGrid, future page work) automatically respects it without each
                 one needing its own useReducedMotion() check. */}
               <MotionConfig reducedMotion="user">
-                <AuthedShell />
+                {/* One Twilio device for the whole app, so a call keeps going
+                    while the rep moves between pages. */}
+                <DialerProvider>
+                  <AuthedShell />
+                  <CallBar />
+                </DialerProvider>
               </MotionConfig>
             </SidebarCollapsedProvider>
           </DemoModeProvider>

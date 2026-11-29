@@ -53,6 +53,7 @@ export const PAGE_IDENTITY: Record<string, PageIdentity> = {
 
   "/crm": { eyebrow: "Sales Tracking", icon: KanbanSquare },
   "/leads": { eyebrow: "Sales Tracking", icon: Users },
+  "/sms-blasts": { eyebrow: "Sales Tracking", icon: Send },
   "/eod-reports": { eyebrow: "Sales Tracking", icon: ClipboardCheck },
 
   "/dm-setter": { eyebrow: "Rep Efficiency", icon: MessageSquare },

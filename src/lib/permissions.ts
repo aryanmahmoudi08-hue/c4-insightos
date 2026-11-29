@@ -54,6 +54,13 @@ export const RESOURCES: ResourceDef[] = [
     edit: "Drag leads between stages, and open the Calendly book / cancel / reschedule links on a card.",
   },
   {
+    key: "sms_blasts",
+    label: "SMS Blasts",
+    group: "Sales",
+    view: "Every text blast sent through Sendblue — its message, who it went to, and delivered / failed / opted-out counts.",
+    edit: "Create, start, pause and cancel blasts to filtered leads. Sending also needs an owner, admin, sales manager or growth ops role.",
+  },
+  {
     key: "leads",
     label: "Legacy Leads",
     group: "Sales",
@@ -238,6 +245,7 @@ export const PATH_TO_RESOURCE: Record<string, string> = {
   "/home": "home",
   "/dashboard": "dashboard",
   "/crm": "crm",
+  "/sms-blasts": "sms_blasts",
   "/leads": "leads",
   "/eod-reports": "eod_reports",
   "/dm-setter": "dm_setter",
@@ -468,6 +476,7 @@ const SALES_MANAGER_VISIBLE = [
   "home",
   "dashboard",
   "crm",
+  "sms_blasts",
   "leads",
   "eod_reports",
   "dm_setter",
@@ -491,6 +500,7 @@ const SALES_MANAGER_VISIBLE = [
  * them even though they're visible. */
 const SALES_MANAGER_EDITABLE = [
   "crm",
+  "sms_blasts",
   "leads",
   "eod_reports",
   "dm_setter",

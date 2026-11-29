@@ -39,6 +39,7 @@ import { Route as AuthenticatedPaymentsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedPermissionsRouteImport } from './routes/_authenticated.permissions'
 import { Route as AuthenticatedSequencesRouteImport } from './routes/_authenticated.sequences'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated.settings'
+import { Route as AuthenticatedSmsBlastsRouteImport } from './routes/_authenticated.sms-blasts'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated.team'
 import { Route as AuthenticatedTeamCalendarRouteImport } from './routes/_authenticated.team-calendar'
 import { Route as AuthenticatedTrafficRouteImport } from './routes/_authenticated.traffic'
@@ -57,9 +58,12 @@ import { Route as ApiPublicTypeformRouteImport } from './routes/api/public/typef
 import { Route as ApiPublicWebinarjamRouteImport } from './routes/api/public/webinarjam'
 import { Route as ApiPublicWhopRouteImport } from './routes/api/public/whop'
 import { Route as ApiPublicWiseRouteImport } from './routes/api/public/wise'
+import { Route as ApiPublicCallRecordingIdRouteImport } from './routes/api/public/call-recording.$id'
 import { Route as ApiPublicIngestTokenRouteImport } from './routes/api/public/ingest.$token'
 import { Route as ApiPublicOauthGoogleCalendarRouteImport } from './routes/api/public/oauth.google-calendar'
 import { Route as ApiPublicOauthMetaRouteImport } from './routes/api/public/oauth.meta'
+import { Route as ApiPublicSendblueEventRouteImport } from './routes/api/public/sendblue.$event'
+import { Route as ApiPublicTwilioDialerEventRouteImport } from './routes/api/public/twilio-dialer.$event'
 import { Route as ApiPublicTwilioEventRouteImport } from './routes/api/public/twilio.$event'
 import { Route as ApiPublicPrecallAssetTokenIndexRouteImport } from './routes/api/public/precall-asset.$token.$index'
 
@@ -218,6 +222,11 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSmsBlastsRoute = AuthenticatedSmsBlastsRouteImport.update({
+  id: '/sms-blasts',
+  path: '/sms-blasts',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedTeamRoute = AuthenticatedTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -311,6 +320,12 @@ const ApiPublicWiseRoute = ApiPublicWiseRouteImport.update({
   path: '/api/public/wise',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCallRecordingIdRoute =
+  ApiPublicCallRecordingIdRouteImport.update({
+    id: '/api/public/call-recording/$id',
+    path: '/api/public/call-recording/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicIngestTokenRoute = ApiPublicIngestTokenRouteImport.update({
   id: '/api/public/ingest/$token',
   path: '/api/public/ingest/$token',
@@ -327,6 +342,17 @@ const ApiPublicOauthMetaRoute = ApiPublicOauthMetaRouteImport.update({
   path: '/api/public/oauth/meta',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicSendblueEventRoute = ApiPublicSendblueEventRouteImport.update({
+  id: '/api/public/sendblue/$event',
+  path: '/api/public/sendblue/$event',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicTwilioDialerEventRoute =
+  ApiPublicTwilioDialerEventRouteImport.update({
+    id: '/api/public/twilio-dialer/$event',
+    path: '/api/public/twilio-dialer/$event',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTwilioEventRoute = ApiPublicTwilioEventRouteImport.update({
   id: '/api/public/twilio/$event',
   path: '/api/public/twilio/$event',
@@ -369,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/sequences': typeof AuthenticatedSequencesRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/sms-blasts': typeof AuthenticatedSmsBlastsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/team-calendar': typeof AuthenticatedTeamCalendarRoute
   '/traffic': typeof AuthenticatedTrafficRoute
@@ -387,9 +414,12 @@ export interface FileRoutesByFullPath {
   '/api/public/webinarjam': typeof ApiPublicWebinarjamRoute
   '/api/public/whop': typeof ApiPublicWhopRoute
   '/api/public/wise': typeof ApiPublicWiseRoute
+  '/api/public/call-recording/$id': typeof ApiPublicCallRecordingIdRoute
   '/api/public/ingest/$token': typeof ApiPublicIngestTokenRoute
   '/api/public/oauth/google-calendar': typeof ApiPublicOauthGoogleCalendarRoute
   '/api/public/oauth/meta': typeof ApiPublicOauthMetaRoute
+  '/api/public/sendblue/$event': typeof ApiPublicSendblueEventRoute
+  '/api/public/twilio-dialer/$event': typeof ApiPublicTwilioDialerEventRoute
   '/api/public/twilio/$event': typeof ApiPublicTwilioEventRoute
   '/api/public/precall-asset/$token/$index': typeof ApiPublicPrecallAssetTokenIndexRoute
 }
@@ -423,6 +453,7 @@ export interface FileRoutesByTo {
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/sequences': typeof AuthenticatedSequencesRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/sms-blasts': typeof AuthenticatedSmsBlastsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/team-calendar': typeof AuthenticatedTeamCalendarRoute
   '/traffic': typeof AuthenticatedTrafficRoute
@@ -441,9 +472,12 @@ export interface FileRoutesByTo {
   '/api/public/webinarjam': typeof ApiPublicWebinarjamRoute
   '/api/public/whop': typeof ApiPublicWhopRoute
   '/api/public/wise': typeof ApiPublicWiseRoute
+  '/api/public/call-recording/$id': typeof ApiPublicCallRecordingIdRoute
   '/api/public/ingest/$token': typeof ApiPublicIngestTokenRoute
   '/api/public/oauth/google-calendar': typeof ApiPublicOauthGoogleCalendarRoute
   '/api/public/oauth/meta': typeof ApiPublicOauthMetaRoute
+  '/api/public/sendblue/$event': typeof ApiPublicSendblueEventRoute
+  '/api/public/twilio-dialer/$event': typeof ApiPublicTwilioDialerEventRoute
   '/api/public/twilio/$event': typeof ApiPublicTwilioEventRoute
   '/api/public/precall-asset/$token/$index': typeof ApiPublicPrecallAssetTokenIndexRoute
 }
@@ -479,6 +513,7 @@ export interface FileRoutesById {
   '/_authenticated/permissions': typeof AuthenticatedPermissionsRoute
   '/_authenticated/sequences': typeof AuthenticatedSequencesRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/sms-blasts': typeof AuthenticatedSmsBlastsRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/team-calendar': typeof AuthenticatedTeamCalendarRoute
   '/_authenticated/traffic': typeof AuthenticatedTrafficRoute
@@ -497,9 +532,12 @@ export interface FileRoutesById {
   '/api/public/webinarjam': typeof ApiPublicWebinarjamRoute
   '/api/public/whop': typeof ApiPublicWhopRoute
   '/api/public/wise': typeof ApiPublicWiseRoute
+  '/api/public/call-recording/$id': typeof ApiPublicCallRecordingIdRoute
   '/api/public/ingest/$token': typeof ApiPublicIngestTokenRoute
   '/api/public/oauth/google-calendar': typeof ApiPublicOauthGoogleCalendarRoute
   '/api/public/oauth/meta': typeof ApiPublicOauthMetaRoute
+  '/api/public/sendblue/$event': typeof ApiPublicSendblueEventRoute
+  '/api/public/twilio-dialer/$event': typeof ApiPublicTwilioDialerEventRoute
   '/api/public/twilio/$event': typeof ApiPublicTwilioEventRoute
   '/api/public/precall-asset/$token/$index': typeof ApiPublicPrecallAssetTokenIndexRoute
 }
@@ -535,6 +573,7 @@ export interface FileRouteTypes {
     | '/permissions'
     | '/sequences'
     | '/settings'
+    | '/sms-blasts'
     | '/team'
     | '/team-calendar'
     | '/traffic'
@@ -553,9 +592,12 @@ export interface FileRouteTypes {
     | '/api/public/webinarjam'
     | '/api/public/whop'
     | '/api/public/wise'
+    | '/api/public/call-recording/$id'
     | '/api/public/ingest/$token'
     | '/api/public/oauth/google-calendar'
     | '/api/public/oauth/meta'
+    | '/api/public/sendblue/$event'
+    | '/api/public/twilio-dialer/$event'
     | '/api/public/twilio/$event'
     | '/api/public/precall-asset/$token/$index'
   fileRoutesByTo: FileRoutesByTo
@@ -589,6 +631,7 @@ export interface FileRouteTypes {
     | '/permissions'
     | '/sequences'
     | '/settings'
+    | '/sms-blasts'
     | '/team'
     | '/team-calendar'
     | '/traffic'
@@ -607,9 +650,12 @@ export interface FileRouteTypes {
     | '/api/public/webinarjam'
     | '/api/public/whop'
     | '/api/public/wise'
+    | '/api/public/call-recording/$id'
     | '/api/public/ingest/$token'
     | '/api/public/oauth/google-calendar'
     | '/api/public/oauth/meta'
+    | '/api/public/sendblue/$event'
+    | '/api/public/twilio-dialer/$event'
     | '/api/public/twilio/$event'
     | '/api/public/precall-asset/$token/$index'
   id:
@@ -644,6 +690,7 @@ export interface FileRouteTypes {
     | '/_authenticated/permissions'
     | '/_authenticated/sequences'
     | '/_authenticated/settings'
+    | '/_authenticated/sms-blasts'
     | '/_authenticated/team'
     | '/_authenticated/team-calendar'
     | '/_authenticated/traffic'
@@ -662,9 +709,12 @@ export interface FileRouteTypes {
     | '/api/public/webinarjam'
     | '/api/public/whop'
     | '/api/public/wise'
+    | '/api/public/call-recording/$id'
     | '/api/public/ingest/$token'
     | '/api/public/oauth/google-calendar'
     | '/api/public/oauth/meta'
+    | '/api/public/sendblue/$event'
+    | '/api/public/twilio-dialer/$event'
     | '/api/public/twilio/$event'
     | '/api/public/precall-asset/$token/$index'
   fileRoutesById: FileRoutesById
@@ -690,9 +740,12 @@ export interface RootRouteChildren {
   ApiPublicWebinarjamRoute: typeof ApiPublicWebinarjamRoute
   ApiPublicWhopRoute: typeof ApiPublicWhopRoute
   ApiPublicWiseRoute: typeof ApiPublicWiseRoute
+  ApiPublicCallRecordingIdRoute: typeof ApiPublicCallRecordingIdRoute
   ApiPublicIngestTokenRoute: typeof ApiPublicIngestTokenRoute
   ApiPublicOauthGoogleCalendarRoute: typeof ApiPublicOauthGoogleCalendarRoute
   ApiPublicOauthMetaRoute: typeof ApiPublicOauthMetaRoute
+  ApiPublicSendblueEventRoute: typeof ApiPublicSendblueEventRoute
+  ApiPublicTwilioDialerEventRoute: typeof ApiPublicTwilioDialerEventRoute
   ApiPublicTwilioEventRoute: typeof ApiPublicTwilioEventRoute
   ApiPublicPrecallAssetTokenIndexRoute: typeof ApiPublicPrecallAssetTokenIndexRoute
 }
@@ -909,6 +962,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/sms-blasts': {
+      id: '/_authenticated/sms-blasts'
+      path: '/sms-blasts'
+      fullPath: '/sms-blasts'
+      preLoaderRoute: typeof AuthenticatedSmsBlastsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/team': {
       id: '/_authenticated/team'
       path: '/team'
@@ -1035,6 +1095,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWiseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/call-recording/$id': {
+      id: '/api/public/call-recording/$id'
+      path: '/api/public/call-recording/$id'
+      fullPath: '/api/public/call-recording/$id'
+      preLoaderRoute: typeof ApiPublicCallRecordingIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ingest/$token': {
       id: '/api/public/ingest/$token'
       path: '/api/public/ingest/$token'
@@ -1054,6 +1121,20 @@ declare module '@tanstack/react-router' {
       path: '/api/public/oauth/meta'
       fullPath: '/api/public/oauth/meta'
       preLoaderRoute: typeof ApiPublicOauthMetaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/sendblue/$event': {
+      id: '/api/public/sendblue/$event'
+      path: '/api/public/sendblue/$event'
+      fullPath: '/api/public/sendblue/$event'
+      preLoaderRoute: typeof ApiPublicSendblueEventRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/twilio-dialer/$event': {
+      id: '/api/public/twilio-dialer/$event'
+      path: '/api/public/twilio-dialer/$event'
+      fullPath: '/api/public/twilio-dialer/$event'
+      preLoaderRoute: typeof ApiPublicTwilioDialerEventRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/twilio/$event': {
@@ -1096,6 +1177,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedPermissionsRoute: typeof AuthenticatedPermissionsRoute
   AuthenticatedSequencesRoute: typeof AuthenticatedSequencesRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSmsBlastsRoute: typeof AuthenticatedSmsBlastsRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedTeamCalendarRoute: typeof AuthenticatedTeamCalendarRoute
   AuthenticatedTrafficRoute: typeof AuthenticatedTrafficRoute
@@ -1127,6 +1209,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedPermissionsRoute: AuthenticatedPermissionsRoute,
   AuthenticatedSequencesRoute: AuthenticatedSequencesRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSmsBlastsRoute: AuthenticatedSmsBlastsRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedTeamCalendarRoute: AuthenticatedTeamCalendarRoute,
   AuthenticatedTrafficRoute: AuthenticatedTrafficRoute,
@@ -1160,9 +1243,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicWebinarjamRoute: ApiPublicWebinarjamRoute,
   ApiPublicWhopRoute: ApiPublicWhopRoute,
   ApiPublicWiseRoute: ApiPublicWiseRoute,
+  ApiPublicCallRecordingIdRoute: ApiPublicCallRecordingIdRoute,
   ApiPublicIngestTokenRoute: ApiPublicIngestTokenRoute,
   ApiPublicOauthGoogleCalendarRoute: ApiPublicOauthGoogleCalendarRoute,
   ApiPublicOauthMetaRoute: ApiPublicOauthMetaRoute,
+  ApiPublicSendblueEventRoute: ApiPublicSendblueEventRoute,
+  ApiPublicTwilioDialerEventRoute: ApiPublicTwilioDialerEventRoute,
   ApiPublicTwilioEventRoute: ApiPublicTwilioEventRoute,
   ApiPublicPrecallAssetTokenIndexRoute: ApiPublicPrecallAssetTokenIndexRoute,
 }

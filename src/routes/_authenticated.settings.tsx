@@ -39,6 +39,7 @@ import {
   DEFAULT_WORKSPACE_SETTINGS,
   type WorkspaceSettings,
   type NotificationSettingsT,
+  type CommsSettingsT,
 } from "@/lib/workspace-settings.functions";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -196,6 +197,7 @@ function Settings() {
 
         <SchedulingSection orgId={org?.org_id} isAdmin={isAdmin} />
         <NotificationsSection orgId={org?.org_id} isAdmin={isAdmin} />
+        <CommsSection orgId={org?.org_id} isAdmin={isAdmin} />
         <ContentEngineSection orgId={org?.org_id} isAdmin={isAdmin} />
 
         <Section
@@ -429,6 +431,140 @@ function hourLabel(h: number) {
  * "today" is in, which confirmation touchpoint counts as "confirmed", and when
  * the sales reports send.
  */
+/** Calling and texting: call recording, and how fast SMS blasts may send. */
+function CommsSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boolean }) {
+  const { devBypass } = useAuth();
+  const qc = useQueryClient();
+  const getFn = useServerFn(getWorkspaceSettingsFn);
+  const updateFn = useServerFn(updateWorkspaceSettingsFn);
+  const { data, isLoading } = useQuery({
+    queryKey: ["workspace-settings", orgId, devBypass],
+    enabled: devBypass || !!orgId,
+    queryFn: () =>
+      devBypass ? Promise.resolve(DEFAULT_WORKSPACE_SETTINGS) : getFn({ data: { orgId: orgId! } }),
+  });
+  const [draft, setDraft] = useState<CommsSettingsT | null>(null);
+  if (data && !draft) setDraft(data.comms);
+  const save = useMutation({
+    mutationFn: async () => {
+      if (devBypass || !draft) return data ?? DEFAULT_WORKSPACE_SETTINGS;
+      return updateFn({ data: { orgId: orgId!, comms: draft } });
+    },
+    onSuccess: (saved) => {
+      toast.success("Calling & texting settings saved");
+      qc.setQueryData(["workspace-settings", orgId, devBypass], saved);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const set = <K extends keyof CommsSettingsT>(k: K, v: CommsSettingsT[K]) =>
+    setDraft((d) => (d ? { ...d, [k]: v } : d));
+  const num = (v: string, min: number) => Math.max(min, Math.floor(Number(v) || min));
+
+  return (
+    <Section
+      title="Calling & texting"
+      description="How the Twilio dialer records, and how fast SMS blasts may send through Sendblue."
+    >
+      {isLoading || !draft ? (
+        <div className="py-6 text-center text-xs text-muted-foreground">
+          <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 accent-[color:var(--color-accent)]"
+              disabled={!isAdmin}
+              checked={draft.recordCalls}
+              onChange={(e) => set("recordCalls", e.target.checked)}
+            />
+            <span>
+              Record dialer calls
+              <span className="block text-3xs text-muted-foreground">
+                The lead hears “This call may be recorded” before the rep is connected, which keeps
+                recording lawful in all-party-consent states.
+              </span>
+            </span>
+          </label>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="space-y-1">
+              <Label className="text-xs">New contacts / hour</Label>
+              <Input
+                type="number"
+                min={1}
+                disabled={!isAdmin}
+                value={draft.smsPerHour}
+                onChange={(e) => set("smsPerHour", num(e.target.value, 1))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">New contacts / day</Label>
+              <Input
+                type="number"
+                min={1}
+                disabled={!isAdmin}
+                value={draft.smsPerDay}
+                onChange={(e) => set("smsPerDay", num(e.target.value, 1))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Send from</Label>
+              <select
+                className={SELECT_CLASS}
+                disabled={!isAdmin}
+                value={draft.smsSendFromHour}
+                onChange={(e) => set("smsSendFromHour", Number(e.target.value))}
+              >
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {hourLabel(h)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Until</Label>
+              <select
+                className={SELECT_CLASS}
+                disabled={!isAdmin}
+                value={draft.smsSendUntilHour}
+                onChange={(e) => set("smsSendUntilHour", Number(e.target.value))}
+              >
+                {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => (
+                  <option key={h} value={h}>
+                    {h === 24 ? "Midnight" : hourLabel(h)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="text-3xs text-muted-foreground">
+            Per Sendblue line. 15 an hour and 50 a day are Sendblue's standard-plan limits for
+            people who haven't texted you before — raise them only if Sendblue has raised yours.
+            Hours are in the business timezone above; with none set, blasts don't send.
+          </p>
+          {isAdmin && (
+            <Button
+              size="sm"
+              className="gap-1.5"
+              onClick={() => save.mutate()}
+              disabled={save.isPending}
+            >
+              {save.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}{" "}
+              Save
+            </Button>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function NotificationsSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boolean }) {
   const { devBypass } = useAuth();
   const qc = useQueryClient();
