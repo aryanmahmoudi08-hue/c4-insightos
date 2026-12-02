@@ -1,4 +1,5 @@
 import { isDiamondLead } from "@/lib/lead-quality";
+import { CATEGORY_COLORS } from "@/lib/spectrum";
 import { LEAD_ROW_SELECT, LeadDetail, toLeadRow, type LeadRow } from "@/components/lead-detail";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -111,14 +112,14 @@ export const Route = createFileRoute("/_authenticated/leads")({
   }),
 });
 
-// Row tint (subtle, 5%) for the same tone family used by chips (15%) — one 4-accent
-// system for everything: success/warning/destructive/info + neutral default.
+// Rows stay neutral: the status badge carries the colour, once. Tinting the
+// whole row as well made the table a patchwork of brown, blue and red.
 const ROW_TINT: Record<ChipTone, string> = {
   default: "",
-  success: "bg-[color:var(--color-success)]/5",
-  warning: "bg-[color:var(--color-warning)]/5",
-  destructive: "bg-destructive/5",
-  info: "bg-accent/5",
+  success: "",
+  warning: "",
+  destructive: "",
+  info: "",
 };
 
 const PIPELINE_STAGES = [
@@ -1190,7 +1191,7 @@ function Leads() {
                 return (
                   <tr
                     key={l.id}
-                    className={`border-t border-border cursor-pointer transition-colors ${isDiamond ? "bg-accent/5 hover:bg-accent/10" : t.row || "hover:bg-muted/30"}`}
+                    className={`border-t border-border cursor-pointer transition-colors ${t.row}`}
                     onClick={() => setSelected(l)}
                   >
                     <td
@@ -1476,15 +1477,7 @@ function Leads() {
   );
 }
 
-const DONUT_COLORS = [
-  "var(--spectrum-hot)",
-  "var(--spectrum-mid)",
-  "var(--spectrum-cold)",
-  "var(--accent)",
-  "var(--primary)",
-  "var(--color-warning)",
-  "var(--color-success)",
-];
+const DONUT_COLORS: readonly string[] = CATEGORY_COLORS;
 
 /**
  * Replaces the old 3-bar "Pipeline Funnel" (Priority 8) — leads by real

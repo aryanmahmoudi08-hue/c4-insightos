@@ -137,3 +137,17 @@ export function kpiGradientBorder(
     borderHover: `color-mix(in oklch, ${color} ${base + 16}%, transparent)`,
   };
 }
+
+/** Colours for CATEGORIES (pie slices, stacked bars, one line per rep) —
+ *  distinct hues, unlike the funnel scale, which is one blue at three
+ *  strengths and so can't tell eight stages apart. */
+export const CATEGORY_COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-5)",
+  "var(--chart-6)",
+  "var(--chart-7)",
+  "var(--chart-4)",
+  "var(--chart-8)",
+] as const;

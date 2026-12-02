@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { CATEGORY_COLORS } from "@/lib/spectrum";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
@@ -70,15 +71,7 @@ import { ChartTooltip } from "@/components/chart-tooltip";
 import { usdCentsForRow } from "@/lib/currency";
 import { useFxRates } from "@/hooks/use-fx-rates";
 
-const DONUT_COLORS = [
-  "var(--spectrum-hot)",
-  "var(--spectrum-mid)",
-  "var(--spectrum-cold)",
-  "var(--accent)",
-  "var(--primary)",
-  "var(--color-warning)",
-  "var(--color-success)",
-];
+const DONUT_COLORS: readonly string[] = CATEGORY_COLORS;
 
 /** Every drill-down on this page narrows to one of these dimensions —
  * shared at module scope so both the page component and the platform/format

@@ -114,8 +114,6 @@ import { fetchFxRates } from "@/hooks/use-fx-rates";
 import {
   SPECTRUM_VAR,
   type SpectrumPosition,
-  kpiGradient,
-  kpiGradientBorder,
 } from "@/lib/spectrum";
 import type { DateRange } from "@/components/date-range-picker";
 import {
@@ -2922,37 +2920,10 @@ function CashHero({
   const cashRateDeltaPts =
     cashRate !== null && prevCashRatePct !== undefined ? cashRate - prevCashRatePct : undefined;
 
-  // The page's one hero moment (B1) — the single strongest gradient
-  // treatment on Main Hub, so the top KpiCard row above deliberately stays
-  // neutral for this same cash figure rather than doubling up on it.
-  const heroGradient = kpiGradient(SPECTRUM_VAR.hot, "strong");
-  const heroBorder = kpiGradientBorder(SPECTRUM_VAR.hot, "strong");
   return (
-    <div
-      className="kpi-gradient group relative flex h-full flex-col justify-between overflow-hidden rounded-[1.4rem] border p-5 shadow-[var(--shadow-md)]"
-      style={
-        {
-          background: heroGradient,
-          "--kpi-border": heroBorder.border,
-          "--kpi-border-hover": heroBorder.borderHover,
-          "--chip-color": SPECTRUM_VAR.hot,
-          "--aurora-a": SPECTRUM_VAR.hot,
-          "--aurora-b": SPECTRUM_VAR.mid,
-        } as CSSProperties
-      }
-    >
-      {/* The gradient alone is a flat wash across a card this large; the
-          aurora gives it a light source, so the surface has somewhere the
-          colour is coming from rather than being evenly tinted. */}
-      <div className="card-aurora" aria-hidden />
-      <div className="glass-highlight pointer-events-none absolute inset-0 rounded-[1.4rem]" />
-      <div className="relative flex items-center justify-between gap-3 border-b border-border/50 pb-3">
-        <div className="flex min-w-0 items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-foreground/80">
-          <span className="metric-chip" aria-hidden>
-            <Activity />
-          </span>
-          <span className="truncate">Cash Collected vs. Revenue Generated</span>
-        </div>
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex items-center justify-between gap-3 px-5 pt-4">
+        <div className="text-sm font-semibold">Cash collected vs. revenue generated</div>
         {hasDelta && (
           <span
             className="delta-pill"
@@ -2971,130 +2942,100 @@ function CashHero({
           </span>
         )}
       </div>
-      <div className="relative mt-3 flex flex-wrap items-end gap-3 font-sans tabular-nums">
+
+      {/* The two figures double as the chart's legend. */}
+      <div className="mt-3 grid grid-cols-2 gap-4 px-5 sm:max-w-md">
         <div>
-          <div className="text-3xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Cash Collected
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="h-2 w-2 rounded-sm bg-[color:var(--spectrum-hot-vivid)]" />
+            Cash collected
           </div>
-          {/* text-foreground, not text-spectrum-hot — now that the card
-              itself carries the magenta gradient, keeping the number
-              magenta-on-magenta measured under 3.5:1 contrast at the
-              gradient's brightest corner; white reads clearly and the
-              color still comes through unmistakably via the card fill. */}
-          <div className="mt-0.5 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+          <div className="mt-1 text-[1.75rem] font-semibold leading-none tabular-nums tracking-[-0.02em] sm:text-3xl">
             {money(animated)}
           </div>
         </div>
-        <div className="pb-1 text-lg text-muted-foreground">→</div>
         <div>
-          <div className="text-3xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Revenue Generated
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="h-0 w-3 border-t-2 border-dashed border-[color:var(--series-contrast)]" />
+            Revenue generated
           </div>
-          <div className="mt-0.5 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+          <div className="mt-1 text-[1.75rem] font-semibold leading-none tabular-nums tracking-[-0.02em] sm:text-3xl">
             {money(revenue ?? 0)}
           </div>
         </div>
       </div>
-      <div className="relative mt-3 flex items-center justify-between text-3xs uppercase tracking-[0.12em] text-muted-foreground">
-        <span className="flex items-center gap-2">
-          <span className="h-1.5 w-3 rounded-full bg-[color:var(--spectrum-hot-vivid)]" />
-          Cash
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="h-0 w-3 border-t-2 border-dashed border-[color:var(--series-contrast)]" />
-          Revenue
-        </span>
+
+      <div className="mt-4 min-h-[180px] flex-1 px-2">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={series} margin={{ top: 4, right: 12, left: 12, bottom: 0 }}>
+            <defs>
+              <linearGradient id="cashHeroGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--spectrum-hot-vivid)" stopOpacity={0.28} />
+                <stop offset="100%" stopColor="var(--spectrum-hot-vivid)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid stroke="var(--border)" vertical={false} />
+            <XAxis dataKey="d" hide />
+            <YAxis hide domain={[0, "auto"]} />
+            <Tooltip
+              cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }}
+              content={<MoneyHeroTooltip />}
+            />
+            <Area
+              type="monotone"
+              dataKey="cash"
+              name="cash"
+              stroke="var(--spectrum-hot-vivid)"
+              fill="url(#cashHeroGrad)"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+            <Line
+              type="monotone"
+              dataKey="revenue"
+              name="revenue"
+              stroke="var(--series-contrast)"
+              strokeDasharray="5 4"
+              strokeWidth={1.5}
+              dot={false}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ResponsiveContainer>
       </div>
-      <div className="relative mt-3 flex h-full min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={series} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
-              <defs>
-                {/* The card itself is magenta, so a magenta area fill at
-                    40% was invisible against it. Lifted, and anchored on
-                    the vivid fill token rather than the text one. */}
-                <linearGradient id="cashHeroGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--spectrum-hot-vivid)" stopOpacity={0.75} />
-                  <stop offset="100%" stopColor="var(--spectrum-hot-vivid)" stopOpacity={0.04} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid
-                strokeDasharray="2 4"
-                stroke="var(--border)"
-                vertical={false}
-                opacity={0.45}
-              />
-              <XAxis dataKey="d" hide />
-              <YAxis hide domain={["auto", "auto"]} />
-              <Tooltip
-                cursor={{ stroke: "var(--spectrum-hot)", strokeDasharray: "3 3", opacity: 0.8 }}
-                content={<MoneyHeroTooltip />}
-              />
-              <Area
-                type="monotone"
-                dataKey="cash"
-                name="cash"
-                stroke="var(--spectrum-hot-vivid)"
-                fill="url(#cashHeroGrad)"
-                strokeWidth={2.5}
-                dot={false}
-                isAnimationActive={false}
-              />
-              {/* Same hue family as cash, separated by value rather than
-                  by colour — see --series-contrast. Revenue generated and
-                  cash collected are both `hot` on the tiles above, so a
-                  different hue here would have claimed a difference in kind
-                  that isn't there. The direction flips per theme: a pale
-                  pink against the dark card, a deep one against the light. */}
-              <Line
-                type="monotone"
-                dataKey="revenue"
-                name="revenue"
-                stroke="var(--series-contrast)"
-                strokeOpacity={1}
-                strokeDasharray="6 4"
-                strokeWidth={2}
-                dot={false}
-                isAnimationActive={false}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-      <div className="relative mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/60 pt-2 text-2xs text-muted-foreground">
-        <span>
-          vs prior period ·{" "}
-          <span className="font-sans tabular-nums text-foreground">
+
+      <dl className="grid grid-cols-3 divide-x divide-border border-t border-border text-xs">
+        <div className="px-5 py-3">
+          <dt className="text-muted-foreground">Prior period</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums">
             {prev !== undefined ? money(prev) : "—"}
-          </span>
-        </span>
-        <span>
-          Cash collected rate:{" "}
-          <span className="font-sans tabular-nums text-foreground">
+          </dd>
+        </div>
+        <div className="px-5 py-3">
+          <dt className="text-muted-foreground">Cash collected rate</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums">
             {cashRate === null ? "—" : `${cashRate.toFixed(1)}%`}
-          </span>
-          {cashRateDeltaPts !== undefined && (
-            <span
-              className={cn(
-                "ml-1 font-sans tabular-nums",
-                cashRateDeltaPts >= 0 ? "text-[color:var(--color-success)]" : "text-destructive",
-              )}
-            >
-              ({cashRateDeltaPts >= 0 ? "+" : ""}
-              {cashRateDeltaPts.toFixed(1)}pt vs prior)
-            </span>
-          )}
-        </span>
-        {pace && (
-          <span>
-            Pace{" "}
-            <span className="font-sans tabular-nums font-semibold text-foreground">
-              {money(pace.dailyPace)}
-            </span>
-            /day
-          </span>
-        )}
-      </div>
+            {cashRateDeltaPts !== undefined && (
+              <span
+                className={cn(
+                  "ml-1.5 font-normal",
+                  cashRateDeltaPts >= 0 ? "text-[color:var(--color-success)]" : "text-destructive",
+                )}
+              >
+                {cashRateDeltaPts >= 0 ? "+" : ""}
+                {cashRateDeltaPts.toFixed(1)}pt
+              </span>
+            )}
+          </dd>
+        </div>
+        <div className="px-5 py-3">
+          <dt className="text-muted-foreground">Daily pace</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums">
+            {pace ? money(pace.dailyPace) : "—"}
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -3105,7 +3046,7 @@ function CashHero({
 const TARGET_STATUS_TONE: Record<string, string> = {
   ahead: "text-[color:var(--color-success)]",
   on_pace: "text-[color:var(--color-success)]",
-  behind: "text-spectrum-mid",
+  behind: "text-[color:var(--color-warning)]",
   at_risk: "text-destructive",
   no_target: "text-muted-foreground",
   insufficient_data: "text-muted-foreground",
@@ -3123,92 +3064,53 @@ function PaceTallCard({
   const progress = Math.min(100, (pace.dayOfMonth / pace.daysInMonth) * 100);
   const remaining = Math.max(0, pace.daysInMonth - pace.dayOfMonth);
   const hasTarget = targetProgress && targetProgress.status !== "no_target";
-  // Tier-2 companion to CashHero's strong treatment — a genuinely important
-  // forward-looking number (projected month-end cash), restrained enough
-  // not to compete with the page's one strong-emphasis card.
-  const paceGradient = kpiGradient(SPECTRUM_VAR.mid, "subtle");
-  const paceBorder = kpiGradientBorder(SPECTRUM_VAR.mid, "subtle");
   return (
-    <div
-      className="kpi-gradient relative flex h-full flex-col gap-3 overflow-hidden rounded-[1.4rem] border p-5 shadow-[var(--shadow-md)]"
-      style={
-        {
-          background: paceGradient,
-          "--kpi-border": paceBorder.border,
-          "--kpi-border-hover": paceBorder.borderHover,
-          "--chip-color": SPECTRUM_VAR.mid,
-          "--aurora-a": SPECTRUM_VAR.mid,
-          "--aurora-b": SPECTRUM_VAR.cold,
-        } as CSSProperties
-      }
-    >
-      <div className="card-aurora" aria-hidden />
-      <div className="relative flex items-center gap-2.5">
-        <span className="metric-chip metric-chip-lg" aria-hidden>
-          <Target />
-        </span>
-        <div className="flex-1 text-3xs font-semibold uppercase tracking-[0.14em] text-foreground/80">
-          Month-end pace
+    <div className="flex h-full flex-col rounded-xl border border-border bg-card">
+      <div className="px-5 pt-4 text-sm font-semibold">Month-end pace</div>
+
+      <div className="px-5 pt-3">
+        <div className="text-xs text-muted-foreground">Projected close</div>
+        <div className="mt-1 text-3xl font-semibold leading-none tabular-nums tracking-[-0.02em]">
+          {money(pace.projection)}
         </div>
-        <span className="status-dot text-spectrum-mid" />
       </div>
 
-      <div className="relative flex flex-1 flex-col justify-center gap-2">
-        <div>
-          <div className="font-sans text-4xl font-bold tabular-nums tracking-tight text-spectrum-mid">
-            {money(pace.projection)}
-          </div>
-          <div className="mt-0.5 text-3xs uppercase tracking-[0.14em] text-muted-foreground">
-            Projected close
-          </div>
+      <div className="px-5 pt-4">
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>
+            Day {pace.dayOfMonth} of {pace.daysInMonth}
+          </span>
+          <span className="tabular-nums">{remaining} days left</span>
         </div>
-        {/* Same monthCash/dailyPace values as before, just grouped into a real
-            content block instead of two loose lines — fills the tall cell's
-            middle instead of leaving it as dead space. */}
-        <div className="grid grid-cols-2 gap-2 rounded-xl border border-border/50 bg-background/35 p-2.5">
-          <div>
-            <div className="font-sans text-base font-semibold tabular-nums">
-              {money(pace.monthCash)}
-            </div>
-            <div className="mt-0.5 text-3xs uppercase tracking-wide text-muted-foreground">
-              Collected so far
-            </div>
-          </div>
-          <div>
-            <div className="font-sans text-base font-semibold tabular-nums">
-              {money(pace.dailyPace)}
-            </div>
-            <div className="mt-0.5 text-3xs uppercase tracking-wide text-muted-foreground">
-              Per day
-            </div>
-          </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />
         </div>
-        {pace.fxIncomplete && (
-          <div className="text-3xs text-amber-400/90">
-            Some non-USD rows excluded — FX incomplete
-          </div>
-        )}
+      </div>
 
-        {/* Real target rollup from the Rep KPI Target Engine (sum of active
-            closer monthly Cash Collected targets) — never invented. Anchored
-            to the calendar month, independent of the page's own date range,
-            so a partial custom range never gets misread as a full-period
-            result (Priority 9 §9). */}
-        {hasTarget && targetProgress ? (
-          <div className="rounded-xl border border-border/50 bg-background/35 p-2.5">
-            <div className="flex items-center justify-between text-3xs uppercase tracking-wide text-muted-foreground">
-              <span>Target · {targetProgress.periodLabel}</span>
-              <span className={cn("font-semibold", TARGET_STATUS_TONE[targetProgress.status])}>
-                {STATUS_LABELS[targetProgress.status]}
-              </span>
-            </div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="font-sans text-base font-semibold tabular-nums">
+      <dl className="mt-4 divide-y divide-border border-y border-border text-sm">
+        <div className="flex items-center justify-between px-5 py-2.5">
+          <dt className="text-muted-foreground">Collected so far</dt>
+          <dd className="font-semibold tabular-nums">{money(pace.monthCash)}</dd>
+        </div>
+        <div className="flex items-center justify-between px-5 py-2.5">
+          <dt className="text-muted-foreground">Per day</dt>
+          <dd className="font-semibold tabular-nums">{money(pace.dailyPace)}</dd>
+        </div>
+        {hasTarget && targetProgress && (
+          <>
+            <div className="flex items-center justify-between px-5 py-2.5">
+              <dt className="text-muted-foreground">Target · {targetProgress.periodLabel}</dt>
+              <dd className="font-semibold tabular-nums">
                 {money(targetProgress.targetValue ?? 0)}
-              </span>
-              <span
+              </dd>
+            </div>
+            <div className="flex items-center justify-between px-5 py-2.5">
+              <dt className={cn("font-medium", TARGET_STATUS_TONE[targetProgress.status])}>
+                {STATUS_LABELS[targetProgress.status]}
+              </dt>
+              <dd
                 className={cn(
-                  "font-sans text-xs tabular-nums",
+                  "tabular-nums",
                   (targetProgress.variance ?? 0) >= 0
                     ? "text-[color:var(--color-success)]"
                     : "text-destructive",
@@ -3216,41 +3118,26 @@ function PaceTallCard({
               >
                 {(targetProgress.variance ?? 0) >= 0 ? "+" : "−"}
                 {money(Math.abs(targetProgress.variance ?? 0))}
-              </span>
+              </dd>
             </div>
-            {targetProgress.requiredDailyPace != null && targetProgress.daysRemaining > 0 && (
-              <div className="mt-1 text-3xs text-muted-foreground">
-                Needs {money(targetProgress.requiredDailyPace)}/day to reach target ·{" "}
-                {targetProgress.daysRemaining} days left in the month
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-border/50 bg-background/20 p-2.5 text-3xs text-muted-foreground">
-            No monthly Cash Collected target configured for the closer team yet — set one in Team →
-            KPI Targets to see pace-to-target here.
-          </div>
+          </>
         )}
-      </div>
+      </dl>
 
-      <div className="relative">
-        <div className="mb-1.5 flex justify-between text-3xs uppercase tracking-[0.14em] text-muted-foreground">
-          <span>
-            Day {pace.dayOfMonth}/{pace.daysInMonth} (calendar month)
-          </span>
-          <span>
-            {remaining} left · {progress.toFixed(0)}%
-          </span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-muted/70">
-          <div
-            className="h-full rounded-full"
-            style={{
-              width: `${progress}%`,
-              background: `linear-gradient(90deg, ${SPECTRUM_VAR.cold}, ${SPECTRUM_VAR.mid})`,
-            }}
-          />
-        </div>
+      <div className="mt-auto space-y-1 px-5 py-3 text-xs text-muted-foreground">
+        {hasTarget && targetProgress ? (
+          targetProgress.requiredDailyPace != null &&
+          targetProgress.daysRemaining > 0 && (
+            <p>Needs {money(targetProgress.requiredDailyPace)}/day to reach target.</p>
+          )
+        ) : (
+          <p>No monthly cash target set. Add one in Team → KPI Targets to track pace against it.</p>
+        )}
+        {pace.fxIncomplete && (
+          <p className="text-[color:var(--color-warning)]">
+            Some non-USD payments are left out (exchange rate missing).
+          </p>
+        )}
       </div>
     </div>
   );
