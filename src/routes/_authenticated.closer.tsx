@@ -162,11 +162,11 @@ const fmtN0 = (n: number) => Math.round(n).toLocaleString();
 // duplicating 5 color values is simpler than introducing a new shared
 // module for it, and keeps the two scorecards visually identical.
 const CLOSER_RADAR_COLORS = [
-  "oklch(0.7 0.2 258)",
-  "oklch(0.72 0.18 25)",
-  "oklch(0.7 0.18 145)",
-  "oklch(0.72 0.18 60)",
-  "oklch(0.7 0.18 320)",
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-5)",
+  "var(--chart-4)",
 ];
 const CLOSER_SOURCES = ["Instagram Spiderweb", "Keyword", "Inbound", "Referral", "Ads", "Other"];
 

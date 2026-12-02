@@ -5,13 +5,7 @@ import { cn } from "@/lib/utils";
 import { InteractiveSparkline } from "@/components/interactive-sparkline";
 import { useCountUp } from "@/hooks/use-count-up";
 import { metricIconFor } from "@/lib/metric-icons";
-import {
-  SPECTRUM_VAR,
-  type SpectrumPosition,
-  type KpiEmphasis,
-  kpiGradient,
-  kpiGradientBorder,
-} from "@/lib/spectrum";
+import { SPECTRUM_VAR, type SpectrumPosition, type KpiEmphasis } from "@/lib/spectrum";
 
 type Tone = "default" | "success" | "warning" | "destructive" | "accent";
 
@@ -151,9 +145,12 @@ export function MetricCard({
   const FallbackIcon = metricIconFor(label);
   const mark = icon ?? <FallbackIcon className="h-3.5 w-3.5" />;
   const gradientColor = accent ?? TONE_TO_VAR[tone];
-  const gradient = emphasis && gradientColor ? kpiGradient(gradientColor, emphasis) : undefined;
-  const gradientBorder =
-    emphasis && gradientColor ? kpiGradientBorder(gradientColor, emphasis) : undefined;
+  // `emphasis` (gradient cards) is retired in the Ledger system: every card
+  // is the same flat surface. The prop stays so call sites keep compiling.
+  void emphasis;
+  void seriesNote;
+  void gradientColor;
+
   const generatedTrend = hasDelta ? (
     <span
       className="delta-pill"
@@ -207,12 +204,12 @@ export function MetricCard({
 
   const content = (
     <>
-      <div className="flex items-center justify-between gap-2.5 px-4 pt-4">
+      <div className="flex items-start justify-between gap-2.5 px-4 pt-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="metric-chip" aria-hidden>
             {mark}
           </span>
-          <span className="min-w-0 break-words text-3xs font-semibold uppercase leading-tight tracking-[0.09em] text-foreground/75">
+          <span className="min-w-0 break-words text-[13px] font-medium leading-snug text-muted-foreground">
             {label}
           </span>
         </div>
@@ -227,12 +224,12 @@ export function MetricCard({
             // single shared component every KpiCard/KpiBand headline value
             // renders through, so fixing it here is the one place that
             // standardizes every KPI surface in the app.
-            "min-w-0 font-sans font-bold",
+            "min-w-0 font-sans font-semibold",
             // An unavailable state is prose, not a figure: drop the numeric
             // treatment (tabular-nums/tight tracking) and the hero scale.
             unavailable
               ? "text-sm leading-snug text-muted-foreground"
-              : "text-[1.45rem] leading-[1.05] tabular-nums tracking-[-0.02em] sm:text-[2rem] md:text-[2.15rem]",
+              : "text-[1.5rem] leading-[1.1] tabular-nums tracking-[-0.02em] sm:text-[1.75rem]",
             unavailable ? undefined : tone === "default" ? "text-foreground" : TONE_TEXT[tone],
           )}
         >
@@ -253,36 +250,14 @@ export function MetricCard({
       </div>
 
       <div className="mt-auto">
-        {series ?? (
-          <>
-            {seriesNote && (
-              <div className="px-4 pb-1.5 text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground/45">
-                No daily series
-              </div>
-            )}
-            <div className="accent-rule" />
-          </>
-        )}
+        {/* No series → the card simply ends; nothing is drawn in its place. */}
+        {series ?? <div className="pb-1" />}
       </div>
     </>
   );
 
-  const classes = cn(
-    "metric-card group w-full text-left",
-    gradient && "kpi-gradient",
-    onClick && "cursor-pointer",
-    className,
-  );
-  const style = {
-    "--chip-color": chipColor,
-    ...(gradient && gradientBorder
-      ? {
-          background: gradient,
-          "--kpi-border": gradientBorder.border,
-          "--kpi-border-hover": gradientBorder.borderHover,
-        }
-      : null),
-  } as CSSProperties;
+  const classes = cn("metric-card group w-full text-left", onClick && "cursor-pointer", className);
+  const style = { "--chip-color": chipColor } as CSSProperties;
   if (onClick) {
     return (
       <button type="button" onClick={onClick} className={classes} style={style}>

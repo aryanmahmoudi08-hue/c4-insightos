@@ -33,8 +33,8 @@ import {
 
 const SAFE_SPECTRUM_VAR = {
   cold: SPECTRUM_VAR?.cold ?? "#06b6d4",
-  mid: SPECTRUM_VAR?.mid ?? "#a855f7",
-  hot: SPECTRUM_VAR?.hot ?? "#ec4899",
+  mid: SPECTRUM_VAR?.mid ?? "#5b8def",
+  hot: SPECTRUM_VAR?.hot ?? "#3b6fd8",
 };
 
 const CLIENT_ROSTER_DERIVATION: Derivation = {

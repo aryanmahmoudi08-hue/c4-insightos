@@ -9,7 +9,9 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 2px);
+  --radius-3xl: calc(var(--radius) + 4px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -94,345 +96,191 @@
 }
 
 /* ==========================================================================
-   C4 InsightOS — "Spectrum Terminal" system.
-   Brand is black, white, and a purple → pink → light-blue spectrum that is a
-   DATA LANGUAGE, not decoration: cold light-blue = top-of-funnel volume
-   (views, dials, leads contacted), mid violet = qualified/booked (convos,
-   sets, applications), hot pink = converted/cash (closes, revenue, renewals).
-   UI chrome — nav, buttons, borders, inputs, tabs, table chrome — stays
-   achromatic; the one sanctioned exception is the active-nav indicator and
-   focus ring (--ring / --accent), which carry spectrum-mid. The spectrum
-   lives in DATA only: chart series, heatmap scales, funnel stages, progress
-   bars, rank indicators, sparklines, KPI value colors, card glows — never a
-   filled button, never gradient text. Two-stop gradients only (blue→purple
-   or purple→pink, adjacent stops) — never all three stops in one element;
-   the full spectrum only ever appears across a SEQUENCE (funnel stages,
-   heatmap scale, rank ladder).
-   Amendment — gradient KPI cards: card BACKGROUNDS are now also sanctioned,
-   but only for a small number (1-3) of top-tier metrics per page, via
-   kpiGradient()/kpiGradientBorder() in spectrum.ts and MetricCard's
-   `emphasis` prop — see the .kpi-gradient rule below. This is deliberate
-   scarcity, not a reversal: color = importance + semantic meaning, so most
-   cards on any page still stay plain --card. Every other rule above still
-   holds (chrome stays achromatic, buttons stay unfilled, gradient text is
-   still unused).
-   Amendment 2 — the primary action button: `.btn-accent` carries a
-   mid -> hot gradient with a white label. This is a second, deliberate
-   exception to "never a filled button", granted on the same terms as the
-   gradient KPI cards: scarcity. One primary action per screen, never a
-   secondary/ghost/outline button, never more than one at a time. Every
-   other button in the app stays achromatic.
-   Settled 2026-10-28, after it was asked directly: cash stays HOT PINK, not
-   green. Green is the money convention everywhere else, but in this app
-   green already means "up" — every delta pill uses it — so a green cash
-   card having a bad month would show a green tile beside a red arrow, and
-   green would stop being a signal. Pink is also not decoration here: it is
-   where cash sits in the funnel, which is what lets a tile's stage be read
-   without reading its label. Don't revisit without replacing the delta
-   colours too.
-   Semantic accents are separate from the spectrum and stay grounded: success
-   green, warning amber, danger red. Danger red is deliberately pushed toward
-   crimson — lower chroma AND lower lightness than spectrum-hot pink, plus
-   chrome-only usage (small badges/borders/text, never a glow or chart fill)
-   — so a failing threshold is never mistakable for a cash figure. The two
-   explicitly scoped identity exceptions (per-person avatar colors and
-   content-format category badges — see avatar-initials.tsx and
-   content-calendar.tsx) sit at a visibly lower saturation than the spectrum,
-   so a teammate avatar never reads as a data temperature.
-   Dark is the default theme; `.light` on <html> flips it — same three-zone
-   data language, spectrum carried as saturated accent rather than glow
-   (glow doesn't read on light backgrounds).
+   AscendOS — "Ledger" system (2026-12 rebrand).
+
+   A data tool, not a showpiece. The chrome is neutral (near-black on dark,
+   near-white on light, a faint cool bias so the greys read as chosen) and
+   colour is spent only where it carries meaning:
+
+   - ONE accent (calm blue): selected nav, focus, links, primary chart line.
+   - The funnel scale — --spectrum-cold / -mid / -hot — is a single blue
+     ramp, light to strong: volume → qualified/booked → cash. It replaces the
+     light-blue → violet → pink spectrum, so cash is the strongest blue, not
+     pink. Stage is told by intensity within one hue, never by a new hue.
+   - Status stays its own: success green / warning amber / danger red, on
+     deltas, badges and thresholds only.
+   - Categorical charts (pies, stacked bars) use --chart-1..5.
+
+   No gradients, glows, glass blur, background meshes or grain. Cards are
+   flat with a hairline border; elevation is reserved for things that float
+   (menus, dialogs). The previous rules (gradient KPI cards, gradient primary
+   button, hero glass slabs, "cash stays pink") are retired — their class
+   names remain as neutral no-ops so existing markup keeps rendering.
    ========================================================================== */
 
 :root,
 .dark {
-  /* 2026-10 revamp: 0.375rem (6px) read as a 2015-era admin panel. The
-     card radius is the single loudest shape signal in a dashboard, so it
-     carries the new look more than any color does. 0.875rem => sm 10 /
-     md 12 / lg 14 / xl 18px. */
-  --radius: 0.875rem;
+  --radius: 0.625rem;
 
-  /* Surfaces — L0 canvas / L1 surface / L2 raised (B2). Near-neutral gray,
-     a bare whisper of cool cast (chroma ≤0.006), not the violet-tinted
-     "Spectrum Terminal" surfaces this replaces. Restraint over identity:
-     the accent below still carries the brand hue, the chrome around it
-     doesn't need to.
-     Priority 8 depth pass: background/card/popover/muted step up with
-     deliberate spacing instead of everything washing into the same
-     near-black plane with a border drawn around it.
-     Charcoal-lift refinement pass: background/card/popover/muted/sidebar
-     all nudged up again (0.07→0.145, 0.135→0.185, 0.16→0.215, 0.175→0.2,
-     0.05→0.10) with chroma scaling gently alongside lightness
-     (0.003→0.011) so the app reads as a tinted charcoal rather than
-     literal #000 — still unmistakably black, just with room to breathe
-     between page → card → elevated surface.
-     2026-10 revamp: the whole dark theme then moved off hue 300
-     (violet-grey) onto hue 266 at roughly triple the chroma — a true dark
-     navy rather than a charcoal with a whisper of cool in it. Every dark
-     surface moves together, sidebar/input/glass chrome included; one
-     surface left behind on 300 reads as a stain beside the rest. Border opacity nudged 14%→15% (10%→11% sidebar) to
-     track the lifted surfaces it sits on. */
-  /* 2026-10 revamp: canvas pushed back down and card pulled further up,
-     so a card reads as a lifted object rather than a bordered region of
-     the same plane. The gap (0.128 -> 0.182) is what lets the border
-     drop to 10% without the card dissolving. */
-  --background: oklch(0.118 0.018 266);
-  --foreground: oklch(0.975 0 0);
-  --card: oklch(0.168 0.023 266);
-  --card-foreground: oklch(0.975 0 0);
-  --popover: oklch(0.212 0.026 266);
-  --popover-foreground: oklch(0.975 0 0);
+  --background: oklch(0.155 0.004 260);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.19 0.004 260);
+  --card-foreground: oklch(0.96 0 0);
+  --popover: oklch(0.215 0.005 260);
+  --popover-foreground: oklch(0.96 0 0);
 
-  /* Brand — white on black. White is the primary ACTION color (B4 rule #1). */
-  --primary: oklch(0.97 0 0);
-  --primary-foreground: oklch(0.16 0 0);
+  --primary: oklch(0.96 0 0);
+  --primary-foreground: oklch(0.17 0 0);
   --primary-glow: oklch(1 0 0);
 
-  --secondary: oklch(0.198 0.022 266);
-  --secondary-foreground: oklch(0.975 0 0);
-  --muted: oklch(0.194 0.021 266);
-  --muted-foreground: oklch(0.655 0.022 266);
+  --secondary: oklch(0.225 0.004 260);
+  --secondary-foreground: oklch(0.96 0 0);
+  --muted: oklch(0.225 0.004 260);
+  --muted-foreground: oklch(0.69 0.008 260);
 
-  /* Accent — the one sanctioned chrome color (active-nav/focus-ring/primary
-     buttons/links/selected states). Same hue as spectrum-mid below, but
-     deliberately lower chroma than it: chrome stays restrained, the spectrum
-     data-language can stay more saturated where it's actually carrying
-     meaning. Never a card background or full-bleed fill. */
-  --accent: oklch(0.62 0.16 295);
+  --accent: oklch(0.68 0.14 252);
   --accent-foreground: oklch(0.15 0 0);
 
-  /* Danger red — pushed toward crimson (lower chroma + lightness than
-     spectrum-hot's oklch(0.68 0.26 350)) so it can't be mistaken for cash. */
-  --destructive: oklch(0.56 0.17 22);
+  --destructive: oklch(0.63 0.19 25);
   --destructive-foreground: oklch(0.98 0 0);
-  --success: oklch(0.7 0.13 152);
-  --warning: oklch(0.78 0.12 78);
-  /* Fill variants, same split as the spectrum's: the base values are tuned
-     to be read as text, which is too restrained to fill a surface with.
-     Danger stays firmly at hue ~18 — clearly red, never close enough to
-     spectrum-hot's magenta (350) for a failing status to read as cash, the
-     rule the restrained --destructive exists to protect. */
-  --success-vivid: oklch(0.79 0.23 150);
-  --warning-vivid: oklch(0.85 0.19 80);
-  --destructive-vivid: oklch(0.66 0.25 18);
+  --success: oklch(0.72 0.15 155);
+  --warning: oklch(0.8 0.14 80);
+  --success-vivid: var(--success);
+  --warning-vivid: var(--warning);
+  --destructive-vivid: var(--destructive);
 
-  /* Spectrum — the funnel-position data language (chart series, heatmaps,
-     rank ladders, status dots) — never chrome. */
-  --spectrum-cold: oklch(0.78 0.14 230);
-  --spectrum-mid: oklch(0.62 0.24 295);
-  --spectrum-hot: oklch(0.68 0.26 350);
-  /* The FILL variant — chips, bars, sparklines, card washes. Against a dark
-     surface the readable value is already the vivid one, so these are the
-     same; the split exists for light mode, where a colour bright enough to
-     fill with is not dark enough to set text in. */
+  /* Funnel scale — one blue, light (volume) to strong (cash). */
+  --spectrum-cold: oklch(0.83 0.055 238);
+  --spectrum-mid: oklch(0.74 0.1 247);
+  --spectrum-hot: oklch(0.66 0.15 255);
   --spectrum-cold-vivid: var(--spectrum-cold);
   --spectrum-mid-vivid: var(--spectrum-mid);
   --spectrum-hot-vivid: var(--spectrum-hot);
+  --series-contrast: oklch(0.85 0.02 260);
 
-  /* A second series drawn on a card that is already the FIRST series'
-     colour. Hue can't separate them — they are the same metric family — so
-     value does, and which direction counts as "away from the card" flips
-     with the theme: lighter than a dark card, darker than a pale one. */
-  --series-contrast: color-mix(in oklch, var(--spectrum-hot) 42%, oklch(1 0 0));
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(0.23 0.004 260);
+  --ring: oklch(0.68 0.14 252 / 55%);
 
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(0.218 0.022 266);
-  --ring: oklch(0.62 0.16 295 / 55%);
+  --chart-1: oklch(0.68 0.14 252);
+  --chart-2: oklch(0.73 0.1 190);
+  --chart-3: oklch(0.8 0.13 80);
+  --chart-4: oklch(0.62 0.02 260);
+  --chart-5: oklch(0.68 0.13 15);
 
-  /* Charts — a monochrome ramp, with two semantic outliers at the end */
-  --chart-1: oklch(0.95 0 0);
-  --chart-2: oklch(0.76 0 0);
-  --chart-3: oklch(0.58 0 0);
-  --chart-4: oklch(0.7 0.13 152);
-  --chart-5: oklch(0.56 0.17 22);
+  --sidebar: oklch(0.135 0.004 260);
+  --sidebar-foreground: oklch(0.82 0.005 260);
+  --sidebar-primary: oklch(0.96 0 0);
+  --sidebar-primary-foreground: oklch(0.17 0 0);
+  --sidebar-accent: oklch(0.225 0.005 260);
+  --sidebar-accent-foreground: oklch(0.98 0 0);
+  --sidebar-border: oklch(1 0 0 / 7%);
+  --sidebar-ring: oklch(0.68 0.14 252 / 55%);
 
-  /* Sidebar sits deliberately darker than the page canvas — a distinct
-     near-black chrome rail, not a lighter panel floating on top of it.
-     Lifted proportionally with the charcoal-lift pass above (0.05→0.10)
-     so it stays the darkest plane in the app without collapsing all the
-     way to literal black now that the page canvas itself sits higher. */
-  --sidebar: oklch(0.086 0.016 266);
-  --sidebar-foreground: oklch(0.88 0 0);
-  --sidebar-primary: oklch(0.97 0 0);
-  --sidebar-primary-foreground: oklch(0.16 0 0);
-  /* The selected-nav fill now carries a trace of the accent hue instead
-     of being a flat gray step. At 0.03 chroma it is still unmistakably
-     chrome, but the active row no longer looks like a hover state. */
-  --sidebar-accent: oklch(0.252 0.045 276);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 9%);
-  --sidebar-ring: oklch(0.62 0.16 295 / 55%);
+  --gradient-gold: linear-gradient(0deg, oklch(0.96 0 0), oklch(0.96 0 0));
+  --gradient-noir: linear-gradient(0deg, var(--card), var(--card));
+  --shadow-elegant: none;
+  --shadow-gold: 0 0 0 1px var(--border);
+  --hairline: oklch(1 0 0 / 10%);
 
-  /* Editorial flourishes — kept, now neutral */
-  --gradient-gold: linear-gradient(135deg, oklch(1 0 0), oklch(0.72 0 0));
-  --gradient-noir: linear-gradient(180deg, oklch(0.16 0 0), oklch(0.12 0 0));
-  --shadow-elegant: 0 1px 0 oklch(1 0 0 / 6%) inset, 0 24px 48px -24px oklch(0 0 0 / 70%);
-  --shadow-gold: 0 0 0 1px oklch(1 0 0 / 12%), 0 18px 36px -20px oklch(0 0 0 / 60%);
-  --hairline: oklch(1 0 0 / 14%);
+  /* Retired gradient KPI cards: mixing 0% leaves the plain card. */
+  --kpi-mix-subtle: 0%;
+  --kpi-mix-strong: 0%;
+  --kpi-mix-strong-mid: 0%;
+  --kpi-mix-strong-tail: 0%;
 
-  /* Coloured-KPI-card mix strengths (see kpiGradient() in spectrum.ts).
-     Raised when the dark theme moved to a navy card: mixing magenta into a
-     blue surface lands on violet far sooner than mixing it into a neutral
-     charcoal did, so the accent needs a bigger share to still read as its
-     own hue rather than as a bluer version of the card. */
-  --kpi-mix-subtle: 18%;
-  --kpi-mix-strong: 52%;
-  --kpi-mix-strong-mid: 30%;
-  --kpi-mix-strong-tail: 9%;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: 0 4px 16px -6px oklch(0 0 0 / 50%);
+  --shadow-lg: 0 16px 40px -12px oklch(0 0 0 / 60%);
+  --shadow-glow: none;
 
-  /* Elevation scale — soft ambient shadows, layered for depth without color */
-  /* Two-part ambient shadows — a tight contact shadow plus a wide, very
-     soft one. A single mid-blur shadow is what makes a dark card look
-     like it has a gray halo stuck to it. */
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 35%);
-  --shadow-sm:
-    0 1px 0 oklch(1 0 0 / 5%) inset,
-    0 1px 2px oklch(0 0 0 / 30%),
-    0 6px 18px -10px oklch(0 0 0 / 45%);
-  --shadow-md:
-    0 1px 0 oklch(1 0 0 / 6%) inset,
-    0 2px 4px oklch(0 0 0 / 30%),
-    0 14px 34px -14px oklch(0 0 0 / 60%);
-  --shadow-lg:
-    0 1px 0 oklch(1 0 0 / 7%) inset,
-    0 4px 8px oklch(0 0 0 / 32%),
-    0 32px 64px -24px oklch(0 0 0 / 70%);
-  /* Restrained — a hint of lift, not a halo. Reserve for genuinely "live/
-     active" indicators, never decorative card chrome. */
-  --shadow-glow: 0 0 0 1px oklch(1 0 0 / 8%), 0 0 14px -6px oklch(1 0 0 / 10%);
-
-  /* Glass surfaces — translucent + blurred, for chrome (sidebar/topbar/modals),
-     not content. Base lightness nudged up with the charcoal-lift pass so a
-     glass panel still composites as visibly elevated chrome over the new,
-     lighter page canvas instead of reading flush with (or darker than) it. */
-  --glass-bg: oklch(0.15 0.018 266 / 55%);
-  --glass-bg-strong: oklch(0.172 0.02 266 / 78%);
-  /* Fully opaque — the two stacked sticky headers (LiveTicker + TopBar) need
-     to stay fully legible no matter what scrolls behind them; both
-     glass-strong's 78% and an earlier 96% attempt here still let bright/bold
-     page content (headline numbers, bold headings) bleed through visibly at
-     this alpha level, especially under the blur's smearing. 100% + blur
-     keeps the same visual texture (blur still softens the border/shadow
-     transition) with zero readable bleed-through. */
-  --glass-bg-header: oklch(0.112 0.017 266 / 100%);
-  --glass-border: oklch(1 0 0 / 9%);
-  --glass-highlight: oklch(1 0 0 / 6%);
+  /* "Glass" chrome is now simply opaque. */
+  --glass-bg: var(--card);
+  --glass-bg-strong: var(--card);
+  --glass-bg-header: var(--background);
+  --glass-border: var(--border);
+  --glass-highlight: transparent;
 }
 
 .light {
-  /* Not an inversion — a real warm-white second theme. Same violet whisper
-     the dark canvas carries, just at the opposite end of the lightness scale. */
-  /* 2026-10 revamp: the old canvas sat at 0.99 with cards at 1.0 — a
-     1% difference, so light mode rendered as one undifferentiated white
-     sheet with hairlines drawn on it. Dropping the canvas to 0.965 and
-     holding cards at pure white is the entire fix: every card, panel
-     and popover now reads as paper on a desk. */
-  --background: oklch(0.965 0.004 300);
-  --foreground: oklch(0.155 0 0);
+  --background: oklch(0.975 0.002 260);
+  --foreground: oklch(0.2 0.005 260);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.155 0 0);
+  --card-foreground: oklch(0.2 0.005 260);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.155 0 0);
+  --popover-foreground: oklch(0.2 0.005 260);
 
-  --primary: oklch(0.19 0 0);
+  --primary: oklch(0.2 0.005 260);
   --primary-foreground: oklch(0.99 0 0);
   --primary-glow: oklch(0.34 0 0);
 
-  --secondary: oklch(0.948 0.003 300);
-  --secondary-foreground: oklch(0.19 0 0);
-  --muted: oklch(0.952 0.003 300);
-  --muted-foreground: oklch(0.475 0.012 300);
+  --secondary: oklch(0.955 0.003 260);
+  --secondary-foreground: oklch(0.2 0.005 260);
+  --muted: oklch(0.955 0.003 260);
+  --muted-foreground: oklch(0.5 0.012 260);
 
-  /* Accent — restrained relative to spectrum-mid below (same reasoning as
-     dark mode): chrome (active nav, primary buttons, links, selected
-     states, focus rings) stays quieter than the data-language spectrum. */
-  --accent: oklch(0.48 0.14 295);
+  --accent: oklch(0.53 0.17 256);
   --accent-foreground: oklch(0.99 0 0);
 
-  --destructive: oklch(0.44 0.18 20);
+  --destructive: oklch(0.53 0.2 25);
   --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.58 0.17 150);
-  --warning: oklch(0.68 0.16 72);
-  --success-vivid: oklch(0.69 0.23 148);
-  --warning-vivid: oklch(0.78 0.2 78);
-  --destructive-vivid: oklch(0.6 0.26 20);
+  --success: oklch(0.56 0.15 152);
+  --warning: oklch(0.64 0.15 70);
+  --success-vivid: oklch(0.63 0.16 152);
+  --warning-vivid: oklch(0.74 0.15 75);
+  --destructive-vivid: oklch(0.6 0.21 25);
 
-  /* Spectrum, light mode, in two sets.
-     --spectrum-*       text: dark enough to read as a word on white.
-     --spectrum-*-vivid fills: chips, rules, sparklines, card washes.
+  /* Text set (readable as words) and fill set (bars, dots, sparklines). */
+  --spectrum-cold: oklch(0.55 0.08 238);
+  --spectrum-mid: oklch(0.5 0.13 248);
+  --spectrum-hot: oklch(0.46 0.17 257);
+  --spectrum-cold-vivid: oklch(0.79 0.07 238);
+  --spectrum-mid-vivid: oklch(0.65 0.13 248);
+  --spectrum-hot-vivid: oklch(0.54 0.18 256);
+  --series-contrast: oklch(0.35 0.03 260);
 
-     One value cannot do both jobs here. A magenta dark enough to set a label
-     in (#C1007C) is muddy once it is a 16% wash behind an icon, which is why
-     the light cards read as dull; a magenta bright enough to fill with
-     (#EC0091) is too light to set small text in. Dark mode has no such
-     tension — bright IS readable there — so its two sets are the same value.
-
-     The vivid set sits at the edge of sRGB on purpose. Browsers clamp it,
-     and that clamp is what makes it read as neon rather than as pastel. */
-  --spectrum-cold: oklch(0.55 0.16 230);
-  --spectrum-mid: oklch(0.48 0.22 295);
-  --spectrum-hot: oklch(0.52 0.24 350);
-  --spectrum-cold-vivid: oklch(0.62 0.19 232);
-  --spectrum-mid-vivid: oklch(0.6 0.27 296);
-  --spectrum-hot-vivid: oklch(0.6 0.28 352);
-
-  --series-contrast: color-mix(in oklch, var(--spectrum-hot-vivid) 72%, oklch(0 0 0));
-
-  --border: oklch(0.16 0 0 / 9%);
+  --border: oklch(0.2 0.01 260 / 10%);
   --input: oklch(1 0 0);
-  --ring: oklch(0.48 0.14 295 / 45%);
+  --ring: oklch(0.53 0.17 256 / 40%);
 
-  --chart-1: oklch(0.22 0 0);
-  --chart-2: oklch(0.45 0 0);
-  --chart-3: oklch(0.68 0 0);
-  --chart-4: oklch(0.55 0.13 152);
-  --chart-5: oklch(0.44 0.18 20);
+  --chart-1: oklch(0.55 0.17 256);
+  --chart-2: oklch(0.62 0.1 190);
+  --chart-3: oklch(0.74 0.14 75);
+  --chart-4: oklch(0.58 0.02 260);
+  --chart-5: oklch(0.62 0.15 15);
 
-  /* Inverted relative to the old light theme: the rail is now the
-     LIGHTEST plane (pure white) sitting on a gray canvas, rather than a
-     gray rail beside white content. Same relationship as dark mode in
-     reverse — chrome separates itself from content by stepping away
-     from the canvas, in whichever direction the theme has room. */
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.26 0 0);
-  --sidebar-primary: oklch(0.18 0 0);
+  --sidebar: oklch(0.99 0.001 260);
+  --sidebar-foreground: oklch(0.32 0.008 260);
+  --sidebar-primary: oklch(0.2 0.005 260);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.945 0.022 298);
-  --sidebar-accent-foreground: oklch(0.2 0.05 298);
-  --sidebar-border: oklch(0.16 0 0 / 8%);
-  --sidebar-ring: oklch(0.48 0.14 295 / 45%);
+  --sidebar-accent: oklch(0.945 0.004 260);
+  --sidebar-accent-foreground: oklch(0.18 0.005 260);
+  --sidebar-border: oklch(0.2 0.01 260 / 9%);
+  --sidebar-ring: oklch(0.53 0.17 256 / 40%);
 
-  --gradient-gold: linear-gradient(135deg, oklch(0.2 0 0), oklch(0.5 0 0));
-  --gradient-noir: linear-gradient(180deg, oklch(1 0 0), oklch(0.96 0 0));
-  --shadow-elegant: 0 1px 0 oklch(1 0 0 / 80%) inset, 0 18px 40px -24px oklch(0 0 0 / 18%);
-  --shadow-gold: 0 0 0 1px oklch(0.16 0 0 / 10%), 0 14px 30px -18px oklch(0 0 0 / 14%);
-  --hairline: oklch(0.16 0 0 / 18%);
+  --gradient-gold: linear-gradient(0deg, oklch(0.2 0 0), oklch(0.2 0 0));
+  --gradient-noir: linear-gradient(0deg, var(--card), var(--card));
+  --shadow-elegant: none;
+  --shadow-gold: 0 0 0 1px var(--border);
+  --hairline: oklch(0.2 0.01 260 / 12%);
 
-  /* An accent mixed into white goes muddy long before it goes loud, so the
-     coloured KPI cards need a much gentler mix here than the same accent
-     needs against a dark surface. See kpiGradient() in spectrum.ts. */
-  --kpi-mix-subtle: 9%;
-  --kpi-mix-strong: 22%;
-  --kpi-mix-strong-mid: 11%;
-  --kpi-mix-strong-tail: 4%;
+  --kpi-mix-subtle: 0%;
+  --kpi-mix-strong: 0%;
+  --kpi-mix-strong-mid: 0%;
+  --kpi-mix-strong-tail: 0%;
 
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 5%);
-  --shadow-sm:
-    0 1px 1px oklch(0 0 0 / 4%),
-    0 4px 12px -6px oklch(0 0 0 / 10%);
-  --shadow-md:
-    0 1px 2px oklch(0 0 0 / 5%),
-    0 10px 26px -10px oklch(0 0 0 / 13%);
-  --shadow-lg:
-    0 2px 4px oklch(0 0 0 / 5%),
-    0 24px 56px -20px oklch(0 0 0 / 18%);
-  --shadow-glow: 0 0 0 1px oklch(0.16 0 0 / 6%), 0 0 14px -6px oklch(0.16 0 0 / 8%);
+  --shadow-xs: 0 1px 2px oklch(0.2 0.01 260 / 5%);
+  --shadow-sm: 0 1px 2px oklch(0.2 0.01 260 / 5%);
+  --shadow-md: 0 4px 14px -4px oklch(0.2 0.01 260 / 12%);
+  --shadow-lg: 0 16px 40px -14px oklch(0.2 0.01 260 / 18%);
+  --shadow-glow: none;
 
-  --glass-bg: oklch(1 0 0 / 65%);
-  --glass-bg-strong: oklch(1 0 0 / 82%);
-  --glass-bg-header: oklch(1 0 0 / 100%);
-  --glass-border: oklch(0.16 0 0 / 8%);
-  --glass-highlight: oklch(1 0 0 / 50%);
+  --glass-bg: var(--card);
+  --glass-bg-strong: var(--card);
+  --glass-bg-header: var(--background);
+  --glass-border: var(--border);
+  --glass-highlight: transparent;
 }
 
 .dark {
@@ -458,96 +306,31 @@
     position: relative;
   }
 
-  /* L0 canvas depth (B2) — an extremely low-contrast gradient mesh drifting
-     behind every page, plus a fine grain texture. This alone is what stops the
-     app from reading as one flat plane; kept under ~3% contrast so it's felt,
-     not seen. Pure CSS pseudo-elements — no extra DOM, no JS, no per-page
-     opt-in needed. Static (no drift) when the user has reduced motion set. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -2;
-    pointer-events: none;
-    background:
-      radial-gradient(
-        ellipse 80% 50% at 20% 15%,
-        color-mix(in oklch, var(--spectrum-mid) 7%, transparent),
-        transparent 60%
-      ),
-      radial-gradient(
-        ellipse 70% 60% at 85% 75%,
-        color-mix(in oklch, var(--spectrum-cold) 5%, transparent),
-        transparent 60%
-      ),
-      radial-gradient(
-        ellipse 60% 50% at 60% 30%,
-        color-mix(in oklch, var(--spectrum-hot) 4%, transparent),
-        transparent 65%
-      );
-    background-size: 140% 140%;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    body::before {
-      animation: canvas-drift 42s ease-in-out infinite alternate;
-    }
-  }
-  @keyframes canvas-drift {
-    0% {
-      background-position:
-        0% 0%,
-        100% 100%,
-        50% 20%;
-    }
-    100% {
-      background-position:
-        12% 8%,
-        88% 92%,
-        42% 34%;
-    }
-  }
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.03;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-  .light body::before {
-    opacity: 0.16;
-  }
-  .light body::after {
-    opacity: 0.02;
-  }
-
   .font-mono,
   .tabular {
     font-variant-numeric: tabular-nums;
   }
 
   /* Magazine-style editorial headings — opt-in */
+  /* Serif display headings are retired; the classes now set the sans. */
   .font-serif {
-    font-family: var(--font-serif);
+    font-family: var(--font-sans);
     letter-spacing: -0.015em;
-    font-weight: 400;
+    font-weight: 600;
   }
   .display-serif {
-    font-family: var(--font-serif);
-    font-weight: 400;
+    font-family: var(--font-sans);
+    font-weight: 600;
     letter-spacing: -0.02em;
-    line-height: 1.05;
+    line-height: 1.15;
   }
 
   /* Section eyebrow used above titles */
   .eyebrow {
-    font-size: 10px;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0;
     color: var(--muted-foreground);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   /* Thin hairline rule */
@@ -653,14 +436,10 @@
      ordinary content cards: glassmorphism reads as *chrome*, not as page content. */
   .glass {
     background: var(--glass-bg);
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
     border-color: var(--glass-border);
   }
   .glass-strong {
     background: var(--glass-bg-strong);
-    backdrop-filter: blur(28px) saturate(150%);
-    -webkit-backdrop-filter: blur(28px) saturate(150%);
     border-color: var(--glass-border);
   }
   /* The two stacked sticky headers (LiveTicker + TopBar) specifically —
@@ -668,8 +447,6 @@
      them, unlike .glass-strong's deliberate translucency elsewhere. */
   .glass-header {
     background: var(--glass-bg-header);
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
     border-color: var(--glass-border);
   }
   .glass-highlight {
@@ -684,9 +461,7 @@
       box-shadow 200ms ease;
   }
   .hover-lift:hover {
-    transform: translateY(-1px);
-    border-color: oklch(1 0 0 / 22%);
-    box-shadow: var(--shadow-md);
+    border-color: oklch(1 0 0 / 16%);
   }
   .light .hover-lift:hover {
     border-color: oklch(0.16 0 0 / 18%);
@@ -708,9 +483,7 @@
   }
   .kpi-gradient:hover,
   .kpi-gradient:focus-visible {
-    transform: translateY(-1px);
     border-color: var(--kpi-border-hover);
-    filter: brightness(1.08);
   }
 
   /* AscendOS logo: two real theme-specific assets per lockup (inline for the
@@ -737,7 +510,6 @@
     height: 6px;
     border-radius: 999px;
     background: currentColor;
-    box-shadow: 0 0 0 3px color-mix(in oklch, currentColor 18%, transparent);
   }
 
   /* Live-ticker pulse — signals "this number moves in real time" (B6). */
@@ -788,13 +560,10 @@
     gap: 0.375rem;
     border-radius: 999px;
     border: 1px solid var(--glass-border);
-    background: oklch(1 0 0 / 6%);
+    background: var(--muted);
     padding: 0.2rem 0.6rem;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    backdrop-filter: blur(8px);
+    font-size: 11px;
+    font-weight: 500;
   }
   .light .badge-glass {
     background: oklch(0.16 0 0 / 4%);
@@ -806,9 +575,7 @@
     position: sticky;
     top: 0;
     z-index: 10;
-    background: var(--glass-bg-strong);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: var(--card);
     box-shadow: 0 1px 0 var(--border);
   }
 
@@ -894,280 +661,126 @@
 }
 
 /* ==========================================================================
-   Revamp primitives (2026-10). The four shapes below are the whole visual
-   vocabulary of the new card language, defined once here so MetricCard,
-   SlimHeader, PageHero and KpiBand all draw from the same well instead of
-   each re-deriving a tinted chip or a delta pill in Tailwind classes.
-
-   Every one of them is driven by a single custom property the component
-   sets inline — `--chip-color` / `--pill-color` — so a card's accent is
-   passed in as whatever semantic colour that card already had (its
-   spectrum position, its tone, its accentColor). No new palette, and no
-   second colour prop to keep in sync with the existing one.
+   Card primitives. Driven by --chip-color / --pill-color set inline by the
+   components; in this system the chip is neutral and the accent shows only
+   in a card's series and its delta.
    ========================================================================== */
 @layer utilities {
-  /* A metric's identity mark: the icon in a tinted, rounded square. This is
-     what lets a row of otherwise-identical white cards be told apart at a
-     glance without colouring the numbers themselves. */
   .metric-chip {
-    --chip: var(--chip-color, var(--muted-foreground));
     display: inline-grid;
     place-items: center;
     flex: none;
-    height: 1.9rem;
-    width: 1.9rem;
-    border-radius: 0.6rem;
-    /* A solid saturated tile with a white glyph, not a translucent tint
-       with a coloured glyph. The filled tile is what gives a grid of cards
-       its colour rhythm from across the room; a tint disappears at a
-       glance, which is the only distance that matters on a wall display.
-
-       The fill is pulled toward a dark neutral before it is used: the
-       spectrum's own lightness runs as high as 0.78 (cold), and white on
-       0.78 is not a legible glyph. Mixing down to roughly 0.55-0.62 keeps
-       every hue above the 3:1 ratio a non-text graphic needs, in both
-       themes, from one formula — light mode's spectrum values are already
-       dark, so the same mix simply deepens them. */
-    color: oklch(1 0 0);
-    background: color-mix(in oklch, var(--chip) 76%, oklch(0.22 0.02 300));
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 18%),
-      0 1px 2px oklch(0 0 0 / 18%);
+    height: 1.5rem;
+    width: 1.5rem;
+    border-radius: 0.375rem;
+    color: var(--muted-foreground);
+    background: var(--muted);
   }
   .metric-chip > svg {
-    height: 0.95rem;
-    width: 0.95rem;
+    height: 0.85rem;
+    width: 0.85rem;
   }
-  /* Light mode inverts the chip: a pale wash of the accent carrying a
-     saturated glyph, instead of a saturated tile carrying a white one. A
-     solid tile that works against a near-black card reads as a row of heavy
-     stamps on white paper — the page is mostly white, so the chip has to be
-     mostly white too, or it becomes the loudest thing on screen. Light
-     mode's spectrum values are already dark enough (0.48-0.55) to sit
-     legibly on their own 14% tint. */
-  .light .metric-chip {
-    /* --chip is the vivid fill colour. The wash is that colour at 16% on
-       white; the glyph is the same colour pulled 18% toward black, which
-       keeps its chroma — so it still reads as the card's own neon — while
-       landing at 4.5-5.7:1 against the wash behind it. Using the vivid
-       value for the glyph as well would look right and be unreadable. */
-    color: color-mix(in oklch, var(--chip) 82%, oklch(0 0 0));
-    background: color-mix(in oklch, var(--chip) 16%, oklch(1 0 0));
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--chip) 30%, transparent);
-  }
-
   .metric-chip-lg {
-    height: 2.35rem;
-    width: 2.35rem;
-    border-radius: 0.8rem;
+    height: 2rem;
+    width: 2rem;
+    border-radius: 0.5rem;
   }
   .metric-chip-lg > svg {
-    height: 1.15rem;
-    width: 1.15rem;
+    height: 1rem;
+    width: 1rem;
   }
 
-  /* Period-over-period change. A pill rather than bare coloured text: the
-     delta is a separate fact from the value, and the fill is what keeps it
-     from reading as part of the number. */
+  /* Period-over-period change: coloured text with an arrow, faint wash. */
   .delta-pill {
     --pill: var(--pill-color, var(--muted-foreground));
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.15rem;
     flex: none;
-    border-radius: 999px;
-    padding: 0.15rem 0.45rem;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: 0;
-    text-transform: none;
+    border-radius: 0.375rem;
+    padding: 0.1rem 0.35rem;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.25;
     font-variant-numeric: tabular-nums;
     color: var(--pill);
-    background: color-mix(in oklch, var(--pill) 15%, transparent);
-  }
-  .light .delta-pill {
-    background: color-mix(in oklch, var(--pill) 12%, oklch(1 0 0));
+    background: color-mix(in oklch, var(--pill) 12%, transparent);
   }
 
-  /* The card itself. Lift on hover is deliberately small (2px) and fast —
-     on a page with forty of these, anything larger turns a mouse crossing
-     the grid into a wave. */
   .metric-card {
     position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     border: 1px solid var(--border);
     background: var(--card);
     box-shadow: var(--shadow-sm);
-    transition:
-      transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 220ms ease,
-      border-color 220ms ease;
+    transition: border-color 150ms ease;
   }
-  .metric-card:hover,
-  .metric-card:focus-visible {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
-    border-color: color-mix(in oklch, var(--foreground) 18%, transparent);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .metric-card:hover,
-    .metric-card:focus-visible {
-      transform: none;
-    }
+  button.metric-card:hover,
+  button.metric-card:focus-visible {
+    border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
   }
 
-  /* The primary action. This is the one place brand colour is allowed on
-     chrome rather than on data — see the amendment note in the design-law
-     block above. It is a single, scarce element per screen, which is what
-     keeps it from competing with the spectrum's meaning in the cards. */
+  /* The primary action: solid, the theme's primary (white on dark, ink on
+     light). No gradient. */
   .btn-accent {
-    background-image: linear-gradient(135deg, var(--spectrum-mid), var(--spectrum-hot));
-    color: oklch(1 0 0);
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 22%),
-      0 6px 18px -10px color-mix(in oklch, var(--spectrum-hot) 75%, transparent);
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
   .btn-accent:hover {
-    filter: brightness(1.08);
+    background: color-mix(in oklch, var(--primary) 88%, var(--background));
   }
 
-  /* ---------------------------------------------------------------- *
-   * Hero artwork — the glass monolith in a PageHero's right margin, and
-   * the aurora behind the two big Main Hub cards.
-   *
-   * Drawn, not an image file. Three rotated panes of tinted glass with the
-   * page's own icon suspended in the front one: an <img> would need an
-   * asset per module and would not follow the theme, while this reads the
-   * same spectrum tokens as everything else and flips with it for free.
-   * Decoration only — always behind the content, always aria-hidden, and
-   * never the carrier of a number.
-   * ---------------------------------------------------------------- */
-  .hero-slab {
-    border-radius: 1.75rem;
-    border: 1px solid oklch(1 0 0 / 22%);
-    background: linear-gradient(
-      145deg,
-      color-mix(in oklch, var(--spectrum-mid) 34%, transparent),
-      color-mix(in oklch, var(--spectrum-hot) 20%, transparent) 55%,
-      transparent 100%
-    );
-    backdrop-filter: blur(6px) saturate(150%);
-    -webkit-backdrop-filter: blur(6px) saturate(150%);
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 40%),
-      inset 0 -20px 34px -26px oklch(1 0 0 / 35%),
-      0 26px 52px -22px color-mix(in oklch, var(--spectrum-hot) 60%, transparent);
-  }
-  .light .hero-slab {
-    border-color: oklch(0.2 0 0 / 9%);
-    background: linear-gradient(
-      145deg,
-      color-mix(in oklch, var(--spectrum-mid-vivid) 20%, oklch(1 0 0 / 70%)),
-      color-mix(in oklch, var(--spectrum-hot-vivid) 14%, oklch(1 0 0 / 55%)) 55%,
-      oklch(1 0 0 / 25%) 100%
-    );
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 90%),
-      0 22px 46px -24px color-mix(in oklch, var(--spectrum-hot-vivid) 45%, transparent);
-  }
-
-  .hero-slab-ghost {
-    border-radius: 1.4rem;
-    border: 1px solid oklch(1 0 0 / 12%);
-    background: linear-gradient(145deg, oklch(1 0 0 / 9%), transparent 72%);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
-  }
-  .light .hero-slab-ghost {
-    border-color: oklch(0.2 0 0 / 7%);
-    background: linear-gradient(145deg, oklch(1 0 0 / 75%), transparent 72%);
-  }
-
-  .hero-slab-icon {
-    color: color-mix(in oklch, var(--spectrum-hot) 70%, oklch(1 0 0));
-    filter: drop-shadow(0 0 16px color-mix(in oklch, var(--spectrum-hot) 70%, transparent));
-  }
-  .light .hero-slab-icon {
-    color: var(--spectrum-hot-vivid);
-    filter: drop-shadow(0 0 14px color-mix(in oklch, var(--spectrum-hot-vivid) 45%, transparent));
-  }
-
-  /* Ambient colour bloom behind a card's content. Inset negatively so the
-     blur's own soft edge is clipped away by the card instead of showing as
-     a visible rectangle inside it. */
+  /* Retired decoration — kept as no-ops so old markup renders nothing. */
+  .hero-slab,
+  .hero-slab-ghost,
   .card-aurora {
-    position: absolute;
-    inset: -35%;
-    pointer-events: none;
-    background:
-      radial-gradient(
-        42% 60% at 82% 8%,
-        color-mix(in oklch, var(--aurora-a, var(--spectrum-mid)) 55%, transparent),
-        transparent 62%
-      ),
-      radial-gradient(
-        38% 55% at 12% 92%,
-        color-mix(in oklch, var(--aurora-b, var(--spectrum-hot)) 45%, transparent),
-        transparent 64%
-      );
-    filter: blur(26px);
+    display: none;
   }
-  .light .card-aurora {
-    opacity: 0.5;
-    filter: blur(32px);
+  .hero-slab-icon {
+    color: var(--muted-foreground);
+  }
+  .accent-rule {
+    display: none;
   }
 
-  /* A surface tinted by a status, with that status as a solid left edge.
-     The calendar's booking blocks and month chips.
-
-     Replaces per-status Tailwind gradients (emerald/red/amber/blue/slate,
-     two hand-tuned pairs each, twelve values in all) that belonged to no
-     palette in this app and turned the calendar into six saturated slabs.
-     One rule, driven by --status-color, which the component sets from the
-     same semantic tokens the rest of the app uses for success/danger/
-     warning. The edge carries the status at full strength so it is still
-     readable at a glance; the fill stays quiet enough that a day with
-     eight bookings reads as a schedule rather than a paint chart. */
+  /* A surface tinted by a status, with that status as a solid left edge
+     (calendar booking blocks). */
   .status-surface {
     --sc: var(--status-color, var(--muted-foreground));
-    border: 1px solid color-mix(in oklch, var(--sc) 52%, transparent);
-    /* Mixed toward a near-neutral dark rather than --card. The card is
-       navy, and 24% of a red mixed into navy lands on violet — the overdue
-       blocks read purple at a glance, which is the one reading a failing
-       status must not have. */
-    background: color-mix(in oklch, var(--sc) 26%, oklch(0.17 0.006 280));
-    box-shadow:
-      inset 4px 0 0 0 var(--sc),
-      0 0 18px -10px color-mix(in oklch, var(--sc) 70%, transparent);
+    border: 1px solid color-mix(in oklch, var(--sc) 40%, transparent);
+    background: color-mix(in oklch, var(--sc) 14%, var(--card));
+    box-shadow: inset 3px 0 0 0 var(--sc);
   }
   .light .status-surface {
-    background: color-mix(in oklch, var(--sc) 17%, oklch(1 0 0));
-    box-shadow: inset 4px 0 0 0 var(--sc);
+    background: color-mix(in oklch, var(--sc) 10%, oklch(1 0 0));
   }
-  /* Cancelled and rescheduled keep the surface but drop the fill — the
-     block is history, not something on today's schedule. */
   .status-surface-muted {
     --sc: var(--status-color, var(--muted-foreground));
     border: 1px dashed color-mix(in oklch, var(--sc) 45%, transparent);
     background: transparent;
     box-shadow: none;
   }
+}
 
-  /* Full-bleed rule along a card's bottom edge, in that card's own accent.
-     This is the rhythm element for tiles that have no daily series to plot:
-     the row still scans as a row, without a chart being invented to fill
-     the space. It carries no value — it is a colour, not data. */
-  .accent-rule {
-    --chip: var(--chip-color, var(--muted-foreground));
-    height: 3px;
-    width: 100%;
-    flex: none;
-    /* Solid and edge to edge. A gradient fade here read as a chart that had
-       run out of data — exactly the wrong reading for a tile that has none. */
-    background: var(--chip);
+/* Labels are sentence case. The previous system set hundreds of small
+   labels in spaced-out capitals ("uppercase tracking-[0.14em]"), the single
+   loudest "generated dashboard" tell. Rather than edit every call site, the
+   utility itself is neutralised here — doubled class for specificity so it
+   wins over the tracking-* utility on the same element — and the tiny caps
+   sizes are lifted to a readable 12px. */
+@layer utilities {
+  .uppercase.uppercase {
+    text-transform: none;
+    letter-spacing: -0.003em;
+  }
+  .uppercase.text-3xs,
+  .uppercase.text-4xs,
+  .uppercase.text-\[9px\],
+  .uppercase.text-\[10px\],
+  .uppercase.text-\[11px\] {
+    font-size: 12px;
   }
 }
