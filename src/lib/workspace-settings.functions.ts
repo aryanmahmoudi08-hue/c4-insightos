@@ -148,6 +148,14 @@ const CommsSettings = z
     message: "Texting must stop after it starts",
   });
 
+const StringList = z.array(z.string().max(200)).max(2000);
+const LayoutSettings = z.object({
+  hiddenCards: z.record(z.string().max(200), StringList).default({}),
+  hiddenEverywhere: StringList.default([]),
+  hiddenBands: z.record(z.string().max(200), StringList).default({}),
+  hiddenIntegrations: StringList.default([]),
+});
+
 export const WorkspaceSettingsSchema = z.object({
   content_engine: ContentEngineSettings.default({}),
   alerts: AlertSettings.default({}),
@@ -157,6 +165,8 @@ export const WorkspaceSettingsSchema = z.object({
   scheduling: SchedulingSettings.default({}),
   notifications: NotificationSettings.default({}),
   comms: CommsSettings.default({}),
+  /** Which cards and sections are hidden (card-layout.ts). */
+  layout: LayoutSettings.default({}),
 });
 
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
@@ -168,6 +178,7 @@ export type EodSettingsT = WorkspaceSettings["eod"];
 export type SchedulingSettingsT = WorkspaceSettings["scheduling"];
 export type NotificationSettingsT = WorkspaceSettings["notifications"];
 export type CommsSettingsT = WorkspaceSettings["comms"];
+export type LayoutSettingsT = WorkspaceSettings["layout"];
 
 /** Used wherever settings haven't loaded yet, or by any server logic that
  * wants documented defaults without a round-trip (e.g. tests, cold paths). */
@@ -186,6 +197,7 @@ function parseStoredSettings(raw: Record<string, unknown>): WorkspaceSettings {
     scheduling: raw.scheduling ?? {},
     notifications: raw.notifications ?? {},
     comms: raw.comms ?? {},
+    layout: raw.layout ?? {},
   });
 }
 
@@ -235,6 +247,8 @@ const UpdateInput = z.object({
     })
     .partial()
     .optional(),
+  /** Replaces the whole layout — the client always sends the full object. */
+  layout: LayoutSettings.optional(),
 });
 
 export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
@@ -264,6 +278,7 @@ export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
       scheduling: { ...current.scheduling, ...(data.scheduling ?? {}) },
       notifications: { ...current.notifications, ...(data.notifications ?? {}) },
       comms: { ...current.comms, ...(data.comms ?? {}) },
+      layout: data.layout ?? current.layout,
     };
     if (next.comms.smsSendUntilHour <= next.comms.smsSendFromHour)
       throw new Error("Texting must stop after it starts");

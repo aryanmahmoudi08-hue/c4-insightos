@@ -1,6 +1,15 @@
 import { DemoEditableValue } from "@/components/demo-editable-value";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Eye, EyeOff, Minus, PlugZap } from "lucide-react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useCardLayout } from "@/hooks/use-card-layout";
+import { cardSource, isCardHidden, isUnavailableValue } from "@/lib/card-layout";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { InteractiveSparkline } from "@/components/interactive-sparkline";
 import { useCountUp } from "@/hooks/use-count-up";
@@ -119,6 +128,18 @@ export function MetricCard({
   onClick?: () => void;
   className?: string;
 }) {
+  const cardLayout = useCardLayout();
+  const page = useRouterState({ select: (st) => st.location.pathname });
+  // An absence phrase passed as the value ("Not tracked") is treated as an
+  // unavailable state even when the call site didn't say so.
+  unavailable = unavailable || isUnavailableValue(value);
+  const source = unavailable ? cardSource(label) : null;
+  const sourceConnected = !!source && !!cardLayout?.connected.has(source.integration);
+  const hidden = !!cardLayout && isCardHidden(cardLayout.layout, page, label);
+  const customizing = !!cardLayout?.customizing;
+  // Nothing to drill into on a card with no data; it also keeps the Connect
+  // link from being nested inside a button.
+  if (unavailable) onClick = undefined;
   const hasDelta = deltaPct !== undefined && Number.isFinite(deltaPct);
   const up = hasDelta && deltaPct > 0.5;
   const down = hasDelta && deltaPct < -0.5;
@@ -228,7 +249,7 @@ export function MetricCard({
             // An unavailable state is prose, not a figure: drop the numeric
             // treatment (tabular-nums/tight tracking) and the hero scale.
             unavailable
-              ? "text-sm leading-snug text-muted-foreground"
+              ? "text-base font-medium leading-snug text-muted-foreground"
               : "text-[1.5rem] leading-[1.1] tabular-nums tracking-[-0.02em] sm:text-[1.75rem]",
             unavailable ? undefined : tone === "default" ? "text-foreground" : TONE_TEXT[tone],
           )}
@@ -247,6 +268,21 @@ export function MetricCard({
             {comparison}
           </div>
         )}
+        {source &&
+          (sourceConnected ? (
+            <div className="mt-2 text-2xs text-muted-foreground">
+              {source.label} is connected — waiting for data.
+            </div>
+          ) : (
+            <Link
+              to="/integrations"
+              search={{ connect: source.integration } as never}
+              className="mt-2.5 inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              <PlugZap className="h-3.5 w-3.5" />
+              Connect {source.label}
+            </Link>
+          ))}
       </div>
 
       <div className="mt-auto">
@@ -256,9 +292,62 @@ export function MetricCard({
     </>
   );
 
-  const classes = cn("metric-card group w-full text-left", onClick && "cursor-pointer", className);
+  // Hidden cards render nothing, except while an admin is customizing the
+  // page, when they show faded with a Show control.
+  if (hidden && !customizing) return null;
+
+  const controls = customizing && cardLayout && (
+    <div className="absolute bottom-2 right-2 z-10 flex gap-1">
+      {hidden ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            // Undo whichever hide applies: this page first, then everywhere.
+            const hiddenHere = isCardHidden(
+              { ...cardLayout.layout, hiddenEverywhere: [], hiddenIntegrations: [] },
+              page,
+              label,
+            );
+            cardLayout.hideCard(page, label, hiddenHere ? "page" : "everywhere");
+          }}
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-muted"
+        >
+          <Eye className="h-3.5 w-3.5" /> Show
+        </button>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-muted"
+            >
+              <EyeOff className="h-3.5 w-3.5" /> Hide
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => cardLayout.hideCard(page, label, "page")}>
+              Hide on this page
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => cardLayout.hideCard(page, label, "everywhere")}>
+              Hide on every page
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
+
+  const classes = cn(
+    "metric-card group w-full text-left",
+    onClick && !customizing && "cursor-pointer",
+    hidden && "opacity-45",
+    customizing && "outline-dashed outline-1 outline-offset-2 outline-border",
+    className,
+  );
   const style = { "--chip-color": chipColor } as CSSProperties;
-  if (onClick) {
+  if (onClick && !customizing) {
     return (
       <button type="button" onClick={onClick} className={classes} style={style}>
         {content}
@@ -267,6 +356,7 @@ export function MetricCard({
   }
   return (
     <div className={classes} style={style}>
+      {controls}
       {content}
     </div>
   );

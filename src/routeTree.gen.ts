@@ -23,6 +23,7 @@ import { Route as AuthenticatedContentRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedContentCalendarRouteImport } from './routes/_authenticated.content-calendar'
 import { Route as AuthenticatedCopyRouteImport } from './routes/_authenticated.copy'
 import { Route as AuthenticatedCrmRouteImport } from './routes/_authenticated.crm'
+import { Route as AuthenticatedCustomizeRouteImport } from './routes/_authenticated.customize'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
 import { Route as AuthenticatedDmSetterRouteImport } from './routes/_authenticated.dm-setter'
 import { Route as AuthenticatedEodReportsRouteImport } from './routes/_authenticated.eod-reports'
@@ -136,6 +137,11 @@ const AuthenticatedCopyRoute = AuthenticatedCopyRouteImport.update({
 const AuthenticatedCrmRoute = AuthenticatedCrmRouteImport.update({
   id: '/crm',
   path: '/crm',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedCustomizeRoute = AuthenticatedCustomizeRouteImport.update({
+  id: '/customize',
+  path: '/customize',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
@@ -379,6 +385,7 @@ export interface FileRoutesByFullPath {
   '/content-calendar': typeof AuthenticatedContentCalendarRoute
   '/copy': typeof AuthenticatedCopyRoute
   '/crm': typeof AuthenticatedCrmRoute
+  '/customize': typeof AuthenticatedCustomizeRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/dm-setter': typeof AuthenticatedDmSetterRoute
   '/eod-reports': typeof AuthenticatedEodReportsRoute
@@ -437,6 +444,7 @@ export interface FileRoutesByTo {
   '/content-calendar': typeof AuthenticatedContentCalendarRoute
   '/copy': typeof AuthenticatedCopyRoute
   '/crm': typeof AuthenticatedCrmRoute
+  '/customize': typeof AuthenticatedCustomizeRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/dm-setter': typeof AuthenticatedDmSetterRoute
   '/eod-reports': typeof AuthenticatedEodReportsRoute
@@ -497,6 +505,7 @@ export interface FileRoutesById {
   '/_authenticated/content-calendar': typeof AuthenticatedContentCalendarRoute
   '/_authenticated/copy': typeof AuthenticatedCopyRoute
   '/_authenticated/crm': typeof AuthenticatedCrmRoute
+  '/_authenticated/customize': typeof AuthenticatedCustomizeRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/dm-setter': typeof AuthenticatedDmSetterRoute
   '/_authenticated/eod-reports': typeof AuthenticatedEodReportsRoute
@@ -557,6 +566,7 @@ export interface FileRouteTypes {
     | '/content-calendar'
     | '/copy'
     | '/crm'
+    | '/customize'
     | '/dashboard'
     | '/dm-setter'
     | '/eod-reports'
@@ -615,6 +625,7 @@ export interface FileRouteTypes {
     | '/content-calendar'
     | '/copy'
     | '/crm'
+    | '/customize'
     | '/dashboard'
     | '/dm-setter'
     | '/eod-reports'
@@ -674,6 +685,7 @@ export interface FileRouteTypes {
     | '/_authenticated/content-calendar'
     | '/_authenticated/copy'
     | '/_authenticated/crm'
+    | '/_authenticated/customize'
     | '/_authenticated/dashboard'
     | '/_authenticated/dm-setter'
     | '/_authenticated/eod-reports'
@@ -848,6 +860,13 @@ declare module '@tanstack/react-router' {
       path: '/crm'
       fullPath: '/crm'
       preLoaderRoute: typeof AuthenticatedCrmRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/customize': {
+      id: '/_authenticated/customize'
+      path: '/customize'
+      fullPath: '/customize'
+      preLoaderRoute: typeof AuthenticatedCustomizeRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/dashboard': {
@@ -1161,6 +1180,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedContentCalendarRoute: typeof AuthenticatedContentCalendarRoute
   AuthenticatedCopyRoute: typeof AuthenticatedCopyRoute
   AuthenticatedCrmRoute: typeof AuthenticatedCrmRoute
+  AuthenticatedCustomizeRoute: typeof AuthenticatedCustomizeRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDmSetterRoute: typeof AuthenticatedDmSetterRoute
   AuthenticatedEodReportsRoute: typeof AuthenticatedEodReportsRoute
@@ -1193,6 +1213,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedContentCalendarRoute: AuthenticatedContentCalendarRoute,
   AuthenticatedCopyRoute: AuthenticatedCopyRoute,
   AuthenticatedCrmRoute: AuthenticatedCrmRoute,
+  AuthenticatedCustomizeRoute: AuthenticatedCustomizeRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDmSetterRoute: AuthenticatedDmSetterRoute,
   AuthenticatedEodReportsRoute: AuthenticatedEodReportsRoute,

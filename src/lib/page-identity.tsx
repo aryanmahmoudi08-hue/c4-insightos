@@ -23,6 +23,7 @@ import {
   Users,
   Video,
   KanbanSquare,
+  SlidersHorizontal,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
@@ -89,6 +90,7 @@ export const PAGE_IDENTITY: Record<string, PageIdentity> = {
   "/integrations": { eyebrow: "System", icon: PlugZap },
   "/settings": { eyebrow: "System", icon: Settings },
   "/permissions": { eyebrow: "System", icon: ShieldCheck },
+  "/customize": { eyebrow: "System", icon: SlidersHorizontal },
 
   "/help": { eyebrow: "Help", icon: HelpCircle },
 };

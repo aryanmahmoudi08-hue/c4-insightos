@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { useCardLayout } from "@/hooks/use-card-layout";
 import { clearOverrides } from "@/lib/demo-overrides";
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -41,6 +42,8 @@ import {
   HelpCircle,
   KanbanSquare,
   Send,
+  SlidersHorizontal,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -310,7 +313,12 @@ export function AppSidebar() {
       items: filterByRole([
         ...SYSTEM_NAV,
         { to: "/settings", label: "Settings", icon: Settings },
-        ...(isAdmin ? [{ to: "/permissions", label: "Access Control", icon: ShieldCheck }] : []),
+        ...(isAdmin
+          ? [
+              { to: "/permissions", label: "Access Control", icon: ShieldCheck },
+              { to: "/customize", label: "Pages & cards", icon: SlidersHorizontal },
+            ]
+          : []),
       ]),
     },
     {
@@ -728,6 +736,7 @@ export function TopBar({
                 ⌘K
               </span>
             </button>
+            <CustomizeToggle />
             <Button variant="ghost" size="icon" className="relative h-8 w-8 hidden sm:inline-flex">
               <Bell className="h-4 w-4" />
             </Button>
@@ -798,6 +807,26 @@ export function ThemeToggle() {
       aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
     >
       {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+    </Button>
+  );
+}
+
+/** Admins: switch the page into Customize mode, where every card and
+ *  section can be hidden or brought back in place. */
+function CustomizeToggle() {
+  const cardLayout = useCardLayout();
+  if (!cardLayout?.canCustomize) return null;
+  const on = cardLayout.customizing;
+  return (
+    <Button
+      variant={on ? "default" : "outline"}
+      size="sm"
+      className="h-8 gap-1.5"
+      title={on ? "Done customizing" : "Customize this page"}
+      onClick={() => cardLayout.setCustomizing(!on)}
+    >
+      {on ? <Check className="h-3.5 w-3.5" /> : <SlidersHorizontal className="h-3.5 w-3.5" />}
+      <span className="hidden sm:inline">{on ? "Done" : "Customize"}</span>
     </Button>
   );
 }

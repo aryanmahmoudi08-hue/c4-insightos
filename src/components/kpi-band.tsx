@@ -1,4 +1,9 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import { useRouterState } from "@tanstack/react-router";
+import { Eye, EyeOff } from "lucide-react";
+import { useCardLayout } from "@/hooks/use-card-layout";
+import { isBandHidden } from "@/lib/card-layout";
+import { cn } from "@/lib/utils";
 import { KpiCard } from "@/components/kpi-card";
 import type { SpectrumPosition, KpiEmphasis } from "@/lib/spectrum";
 
@@ -45,14 +50,26 @@ export function KpiBand({
   items: KpiBandItem[];
   title?: string;
 }) {
+  const cardLayout = useCardLayout();
+  const page = useRouterState({ select: (st) => st.location.pathname });
+  const hidden = !!cardLayout && isBandHidden(cardLayout.layout, page, title);
+  const customizing = !!cardLayout?.customizing;
+  if (hidden && !customizing) return null;
   return (
-    <div className="relative">
-      <div className="mb-3.5 flex items-center gap-2.5">
-        <span className="h-3.5 w-[3px] rounded-full bg-accent" aria-hidden />
-        <span className="text-2xs font-bold uppercase tracking-[0.14em] text-foreground">
-          {title}
-        </span>
+    <div className={cn("relative", hidden && "opacity-45")}>
+      <div className="mb-3 flex items-center gap-3">
+        <span className="text-sm font-semibold text-foreground">{title}</span>
         <span className="h-px flex-1 bg-border" aria-hidden />
+        {customizing && cardLayout && (
+          <button
+            type="button"
+            onClick={() => cardLayout.hideBand(page, title)}
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs hover:bg-muted"
+          >
+            {hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {hidden ? "Show section" : "Hide section"}
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-1 gap-3.5 overflow-visible sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {items.map((it) => {

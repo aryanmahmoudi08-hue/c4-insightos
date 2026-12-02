@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CommsSetupPanel } from "@/components/comms-setup-panel";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   CalendarDays,
   CreditCard,
@@ -40,6 +40,9 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/integrations")({
   component: IntegrationsPage,
+  // ?connect=<integration id> — arrived from a card's Connect button.
+  validateSearch: (s: Record<string, unknown>): { connect?: string } =>
+    typeof s.connect === "string" ? { connect: s.connect } : {},
   head: () => ({
     meta: [
       { title: "Integrations | AscendOS" },
@@ -146,7 +149,9 @@ function IntegrationCard({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   row: any;
 }) {
-  const [open, setOpen] = useState(false);
+  const { connect } = Route.useSearch();
+  const targeted = connect === item.id;
+  const [open, setOpen] = useState(targeted && !connected);
   const Icon = GLYPH[item.id] ?? Plug;
   const canConnect = CONNECTABLE.has(item.id) || item.id === "meta";
   // Twilio has no credentials to paste, but it does have URLs to copy — so it
@@ -157,9 +162,11 @@ function IntegrationCard({
 
   return (
     <div
+      id={`integration-${item.id}`}
       className={cn(
-        "flex flex-col rounded-xl border bg-card p-4 transition-colors",
+        "flex scroll-mt-24 flex-col rounded-xl border bg-card p-4 transition-colors",
         connected ? "border-[color:var(--success-vivid)]/45" : "border-border",
+        targeted && "ring-2 ring-accent ring-offset-2 ring-offset-background",
       )}
     >
       <div className="flex items-start gap-3">
@@ -241,6 +248,16 @@ function IntegrationCard({
 }
 
 function IntegrationsPage() {
+  const { connect } = Route.useSearch();
+  // Bring the integration a Connect button pointed at into view. "payments"
+  // means any processor, so it lands on the Money group.
+  useEffect(() => {
+    if (!connect) return;
+    const el = document.getElementById(
+      connect === "payments" ? "integration-group-money" : `integration-${connect}`,
+    );
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [connect]);
   const { data: org } = useCurrentOrg();
   const { isAdmin } = useRole();
   const orgId = (org as { org_id?: string } | undefined)?.org_id;
@@ -315,7 +332,16 @@ function IntegrationsPage() {
         </div>
 
         {INTEGRATION_GROUPS.map((g) => (
-          <section key={g.group} className="space-y-3">
+          <section
+            key={g.group}
+            id={`integration-group-${g.group.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+            className={cn(
+              "scroll-mt-24 space-y-3",
+              connect === "payments" &&
+                g.group === "Money" &&
+                "rounded-xl ring-2 ring-accent ring-offset-4 ring-offset-background",
+            )}
+          >
             <SlimHeader
               icon={<PlugZap />}
               title={`${g.group} · ${g.items.length}`}
