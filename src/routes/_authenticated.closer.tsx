@@ -1,4 +1,5 @@
 import { createFileRoute, useSearch, useNavigate, Link } from "@tanstack/react-router";
+import { useCommissions } from "@/hooks/use-commissions";
 import { hasPlanAnswer, isPifClose, pifRate } from "@/lib/pif-rate";
 import { useCallVolume } from "@/hooks/use-call-volume";
 import { callsBookedTotal } from "@/lib/call-booking-metrics";
@@ -387,6 +388,7 @@ function Closer() {
   const { data: org } = useCurrentOrg();
   const orgId = org?.org_id;
   const { devBypass } = useAuth();
+  const commissions = useCommissions();
   const { demoMode } = useDemoMode();
   const qc = useQueryClient();
   const { getPerm } = useResourcePermissions();
@@ -2591,7 +2593,8 @@ function Closer() {
             { key: "offers", label: "Offers Made", value: prevOffers, spectrum: "mid" },
             { key: "closes", label: "Closes", value: prevClosed, spectrum: "hot" },
           ];
-          const payoutCents = cashCents * 0.1;
+          const payoutPct = commissions.closerPct;
+          const payoutCents = payoutPct == null ? undefined : (cashCents * payoutPct) / 100;
 
           type CallRow = (typeof list)[number];
           const stageFilter = (kind: string) => (c: CallRow) => {
@@ -3670,7 +3673,7 @@ function Closer() {
               <KpiBand items={chartedKpiItems} title="Closer · Key Metrics" />
               <MoneyInstrument
                 series={moneySeries}
-                payoutPct={10}
+                payoutPct={payoutPct ?? undefined}
                 payoutCents={payoutCents}
                 cashRatePct={cashRatePct}
                 onCashClick={() => setSelected({ kind: "money", metric: "cash" })}

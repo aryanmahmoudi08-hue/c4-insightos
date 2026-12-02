@@ -36,6 +36,16 @@ const ClientSettings = z.object({
   renewalAtRiskDays: z.number().int().min(1).max(365).default(30),
 });
 
+/** Each role's commission, as a percent of the cash they're credited with.
+ * Null until the business sets it: the "Payout owed" line only shows for a
+ * role that has one, rather than assuming a rate. */
+const Pct = z.number().min(0).max(100).nullable();
+const CommissionSettings = z.object({
+  closerPct: Pct.default(null),
+  setterPct: Pct.default(null),
+  dialerPct: Pct.default(null),
+});
+
 const FunnelInstrumentSettings = z.object({
   /** Below this many records at the upstream stage, the funnel detail
    * panel's "what's capping it" / "what's working" sections show an explicit
@@ -201,6 +211,7 @@ export const WorkspaceSettingsSchema = z.object({
   /** Which cards and sections are hidden (card-layout.ts). */
   layout: LayoutSettings.default({}),
   links: LinksSettings.default({}),
+  commissions: CommissionSettings.default({}),
 });
 
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
@@ -214,6 +225,7 @@ export type NotificationSettingsT = WorkspaceSettings["notifications"];
 export type CommsSettingsT = WorkspaceSettings["comms"];
 export type LayoutSettingsT = WorkspaceSettings["layout"];
 export type LinksSettingsT = WorkspaceSettings["links"];
+export type CommissionSettingsT = WorkspaceSettings["commissions"];
 
 /** Used wherever settings haven't loaded yet, or by any server logic that
  * wants documented defaults without a round-trip (e.g. tests, cold paths). */
@@ -234,6 +246,7 @@ function parseStoredSettings(raw: Record<string, unknown>): WorkspaceSettings {
     comms: raw.comms ?? {},
     layout: raw.layout ?? {},
     links: raw.links ?? {},
+    commissions: raw.commissions ?? {},
   });
 }
 
@@ -287,6 +300,7 @@ const UpdateInput = z.object({
   layout: LayoutSettings.optional(),
   /** Replaces the whole page list. */
   links: LinksSettings.optional(),
+  commissions: CommissionSettings.partial().optional(),
 });
 
 export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
@@ -318,6 +332,7 @@ export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
       comms: { ...current.comms, ...(data.comms ?? {}) },
       layout: data.layout ?? current.layout,
       links: data.links ?? current.links,
+      commissions: { ...current.commissions, ...(data.commissions ?? {}) },
     };
     if (next.comms.smsSendUntilHour <= next.comms.smsSendFromHour)
       throw new Error("Texting must stop after it starts");

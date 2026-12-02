@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { speedDistribution } from "@/lib/speed-to-lead";
 import { useMemo, useState } from "react";
 import { MetricDetailPanel, type DetailColumn } from "@/components/metric-detail-panel";
 import type { Derivation } from "@/lib/funnel-derivation";
@@ -245,14 +246,25 @@ function zip(a: SeriesPoint[], b: SeriesPoint[]): SeriesPoint[] {
  * averaged metric as a summed one, so they render as plain KpiBand tiles
  * (current-period value + delta, no trend line) instead.
  */
+function formatResponseMinutes(m: number | null): string {
+  if (m == null) return "—";
+  if (m < 1) return "< 1 min";
+  if (m < 60) return `${Math.round(m)} min`;
+  return `${(m / 60).toFixed(1)} hr`;
+}
+
 function InboundVelocityCard({
   totals,
   series,
   topSetter,
+  response,
 }: {
   totals: Totals;
   series: SeriesPoint[];
   topSetter?: { name: string; links: number };
+  /** Median minutes from a lead arriving to its first call or text attempt,
+   *  and the share reached within 5 minutes (lead_response_events). */
+  response?: { medianMinutes: number | null; within5Pct: number | null };
 }) {
   const inboundLeads = totals.apps;
   const qualified = totals.qualified;
@@ -264,20 +276,13 @@ function InboundVelocityCard({
   const linkRate = qualified > 0 ? (links / qualified) * 100 : null;
   const volumePace = series.length > 0 ? inboundLeads / series.length : 0;
   const velocityRows = [
-    // Remediation (metric-dictionary audit, MAIN-0042): this previously
-    // hardcoded a fabricated "< 4 mins" / 82% that never varied with real
-    // data. No query anywhere computes an org-wide first-response-time
-    // figure — the closest real calculation (median lead->first-dial-attempt
-    // over lead_response_events, speed-to-lead.ts) is Inbound-Dialer-scoped
-    // inside activity-module.tsx, not a page-agnostic export this component
-    // can safely reuse without its own query/date-range wiring. Rather than
-    // build a new implementation here, this renders an honest "Not tracked"
-    // state — same convention as MRR/Ad Spend elsewhere on this page.
+    // Median, not mean: one lead left overnight would otherwise swamp a
+    // day of five-minute replies. The bar is the share reached within 5 min.
     {
-      label: "Avg first response time",
-      value: "Not tracked",
-      pct: 0,
-      color: "var(--muted-foreground)",
+      label: "First response time (median)",
+      value: formatResponseMinutes(response?.medianMinutes ?? null),
+      pct: response?.within5Pct ?? 0,
+      color: response?.medianMinutes == null ? "var(--muted-foreground)" : "var(--spectrum-cold)",
     },
     {
       label: "Convo-to-link sent rate",
@@ -536,6 +541,35 @@ export function HubOperatingMetrics() {
   const orgId = org?.org_id;
   const { devBypass } = useAuth();
   const { range } = useDateRange();
+
+  // Speed to lead, from the same lead_response_events the Inbound Dialer
+  // page uses (speed-to-lead.ts), across every rep.
+  const { data: response } = useQuery({
+    queryKey: ["hub-first-response", orgId, range.from, range.to, devBypass],
+    enabled: !!orgId && !devBypass,
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lead_response_events is ahead of the generated types
+      const { data, error } = await (supabase as any)
+        .from("lead_response_events")
+        .select("lead_created_at, lead_assigned_at, first_attempt_at")
+        .eq("org_id", orgId!)
+        .gte("lead_created_at", `${range.from}T00:00:00`)
+        .lte("lead_created_at", `${range.to}T23:59:59`)
+        .limit(5000);
+      if (error) throw error;
+      const dist = speedDistribution(
+        ((data ?? []) as Array<Record<string, string | null>>).map((r) => ({
+          leadCreatedAt: r.lead_created_at,
+          leadAssignedAt: r.lead_assigned_at,
+          firstAttemptAt: r.first_attempt_at,
+        })),
+      );
+      return {
+        medianMinutes: dist.medianMinutes,
+        within5Pct: dist.contacted ? (dist.within[5] / dist.contacted) * 100 : null,
+      };
+    },
+  });
 
   const { data } = useQuery({
     queryKey: ["hub-operating", orgId, range.from, range.to, devBypass],
@@ -1195,7 +1229,12 @@ export function HubOperatingMetrics() {
         </div>
         <OperatingRatesPipeline charts={rateCharts} />
       </div>
-      <InboundVelocityCard totals={t} series={inboundSeries} topSetter={data.topSetter} />
+      <InboundVelocityCard
+        totals={t}
+        series={inboundSeries}
+        topSetter={data.topSetter}
+        response={response}
+      />
       <KpiBand title="Client Momentum" items={clientItems} />
       <MetricDetailPanel
         open={clientRosterView != null}

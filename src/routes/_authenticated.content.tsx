@@ -104,6 +104,8 @@ import { buildAttributionPathsForModel, ATTRIBUTION_MODELS } from "@/lib/content
 import { computeChannelRevenue } from "@/lib/traffic-channel-revenue";
 import { SOCIAL_PLATFORMS } from "@/lib/social-platform";
 import { usdCentsForRow } from "@/lib/currency";
+import { useMoney } from "@/hooks/use-money";
+import { contentOutcomes, type ContentOutcome } from "@/lib/content-outcomes";
 import { getHistoricalFxRatesFn } from "@/lib/fx.functions";
 import { fetchFxRates } from "@/hooks/use-fx-rates";
 import { PlatformIcon } from "@/components/platform-icon";
@@ -627,6 +629,58 @@ function ContentIntel() {
     },
     retry: false,
   });
+  const money = useMoney();
+  // Closes and cash per post, all time: leads that came through the post's
+  // tracked link, then those leads' closed calls (content-outcomes.ts).
+  const { data: outcomesByPiece = {} } = useQuery({
+    queryKey: ["content-outcomes", orgId, devBypass, demoMode],
+    enabled: !!orgId && !devBypass && !demoMode,
+    queryFn: async (): Promise<Record<string, ContentOutcome>> => {
+      const { data: leadRows, error } = await supabase
+        .from("leads")
+        .select("id, source_content_id")
+        .eq("org_id", orgId!)
+        .not("source_content_id", "is", null)
+        .limit(10000);
+      if (error) throw error;
+      const leads = (leadRows ?? []) as Array<{ id: string; source_content_id: string | null }>;
+      const ids = leads.map((l) => l.id);
+      const calls: Array<{
+        lead_id: string | null;
+        cash_collected_cents: number | null;
+        original_currency: string | null;
+        created_at: string | null;
+      }> = [];
+      for (let i = 0; i < ids.length; i += 300) {
+        const { data, error: callErr } = await supabase
+          .from("calls")
+          .select("lead_id, cash_collected_cents, original_currency, created_at")
+          .eq("org_id", orgId!)
+          .eq("closed", true)
+          .in("lead_id", ids.slice(i, i + 300));
+        if (callErr) throw callErr;
+        calls.push(...((data ?? []) as typeof calls));
+      }
+      const rates = await fetchFxRates(fxFn, {
+        rows: calls,
+        getCurrency: (c: (typeof calls)[number]) => c.original_currency,
+        getDate: (c: (typeof calls)[number]) => c.created_at?.slice(0, 10),
+      });
+      return contentOutcomes(
+        leads,
+        calls.map((c) => ({
+          lead_id: c.lead_id,
+          cashUsdCents: usdCentsForRow(
+            c.cash_collected_cents,
+            c.original_currency,
+            c.created_at?.slice(0, 10),
+            rates,
+          ).usd,
+        })),
+      );
+    },
+  });
+
   const { data: pieces } = useQuery({
     queryKey: ["content", orgId, devBypass, demoMode],
     enabled: devBypass || !!orgId,
@@ -1073,6 +1127,7 @@ function ContentIntel() {
           traffic={businessBridge?.traffic}
           attributionSummary={businessBridge?.attribution}
           callCashById={businessBridge?.callCashById}
+          outcomesByPiece={outcomesByPiece}
           stories={storiesSummary}
           bottleneckRead={bottleneckRead}
           onAnalyzeBottlenecks={() => analyzeBottlenecks.mutate()}
@@ -1142,13 +1197,13 @@ function ContentIntel() {
                     <th className="text-right p-3 font-sans tabular-nums">Leads</th>
                     <th
                       className="text-right p-3 font-sans tabular-nums"
-                      title="content_metrics.closes has no write path anywhere in the app"
+                      title="Closed calls from leads who came through this post's tracked link"
                     >
                       Closes
                     </th>
                     <th
                       className="text-right p-3 font-sans tabular-nums"
-                      title="content_metrics.cash_collected_cents has no write path anywhere in the app — see the Attribution tab's Canonical Content → Cash table for real, attributed cash"
+                      title="Cash collected on those closed calls"
                     >
                       Cash
                     </th>
@@ -1225,14 +1280,13 @@ function ContentIntel() {
                           <td className="p-3 text-right font-sans tabular-nums">
                             {m?.leads_generated ?? "—"}
                           </td>
-                          {/* closes/cash_collected_cents default to 0 in the DB and have no
-                              write path — a literal 0/"$0" here would misread as "zero
-                              closes/cash" rather than "not tracked." */}
-                          <td className="p-3 text-right font-sans tabular-nums text-muted-foreground">
-                            Not tracked
+                          {/* From leads who came through this post's tracked link
+                              (content-outcomes.ts). "—" = none did. */}
+                          <td className="p-3 text-right font-sans tabular-nums">
+                            {outcomesByPiece[p.id]?.closes ?? "—"}
                           </td>
-                          <td className="p-3 text-right font-sans tabular-nums text-muted-foreground">
-                            Not tracked
+                          <td className="p-3 text-right font-sans tabular-nums">
+                            {outcomesByPiece[p.id] ? money(outcomesByPiece[p.id].cashCents) : "—"}
                           </td>
                           <td className="p-3 text-right font-sans tabular-nums">
                             {m?.hook_retention_pct ? m.hook_retention_pct + "%" : "—"}
@@ -1422,6 +1476,7 @@ function ContentIntel() {
       <SlidesPanel orgId={orgId} contentId={slidesFor} onClose={() => setSlidesFor(null)} />
       <OverviewPanel
         piece={overviewFor}
+        outcome={overviewFor ? outcomesByPiece[overviewFor.id] : undefined}
         onClose={() => setOverviewFor(null)}
         onEdit={(p) => {
           setOverviewFor(null);
@@ -2064,12 +2119,16 @@ function OverviewPanel({
   piece,
   onClose,
   onEdit,
+  outcome,
 }: {
   piece: PieceRow | null;
   onClose: () => void;
   onEdit: (p: PieceRow) => void;
+  /** Closes and cash via this post's tracked link (content-outcomes.ts). */
+  outcome?: ContentOutcome;
 }) {
   const coach = useServerFn(coachContentFn);
+  const money = useMoney();
   const { devBypass } = useAuth();
   const m = (piece?.content_metrics ?? [])[0];
   const {
@@ -2080,7 +2139,7 @@ function OverviewPanel({
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ["coach", piece?.id, devBypass],
+    queryKey: ["coach", piece?.id, devBypass, outcome?.closes, outcome?.cashCents],
     enabled: !!piece,
     staleTime: 1000 * 60 * 60,
     queryFn: async () => {
@@ -2095,8 +2154,8 @@ function OverviewPanel({
           platform: piece!.platform,
           views: m?.views ?? 0,
           leads: m?.leads_generated ?? 0,
-          closes: m?.closes ?? 0,
-          cash_cents: m?.cash_collected_cents ?? 0,
+          closes: outcome?.closes ?? 0,
+          cash_cents: outcome?.cashCents ?? 0,
           retention_pct: Number(m?.hook_retention_pct ?? 0),
         },
       });
@@ -2154,11 +2213,9 @@ function OverviewPanel({
           {[
             ["Views", m?.views?.toLocaleString() ?? "—"],
             ["Leads", m?.leads_generated ?? "—"],
-            // closes/cash_collected_cents default to 0 in the DB and have no write
-            // path anywhere in the app — an honest "Not tracked" instead of a
-            // literal 0/"$0" that would misread as "this piece made zero cash."
-            ["Closes", "Not tracked"],
-            ["Cash", "Not tracked"],
+            // Via this post's tracked link; "—" when no lead came through it.
+            ["Closes", outcome ? outcome.closes : "—"],
+            ["Cash", outcome ? money(outcome.cashCents) : "—"],
             ["Retention", m?.hook_retention_pct ? m.hook_retention_pct + "%" : "—"],
           ].map(([k, v]) => (
             <div key={k as string} className="rounded border border-border bg-card/40 p-2">

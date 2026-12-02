@@ -111,10 +111,7 @@ import {
 } from "@/lib/currency";
 import { getHistoricalFxRatesFn } from "@/lib/fx.functions";
 import { fetchFxRates } from "@/hooks/use-fx-rates";
-import {
-  SPECTRUM_VAR,
-  type SpectrumPosition,
-} from "@/lib/spectrum";
+import { SPECTRUM_VAR, type SpectrumPosition } from "@/lib/spectrum";
 import type { DateRange } from "@/components/date-range-picker";
 import {
   Select,
@@ -2301,13 +2298,14 @@ function Dashboard() {
             right under the cash hero above. Cash Collected/Total Revenue
             aren't repeated as plain KpiCards here (the hero above already
             owns that number) — this row now covers what the hero doesn't:
-            MRR and portfolio tier counts. Ad Cash Collected/Ad Total Revenue/
+            portfolio tier counts. (Low-ticket MRR was removed in the 2026-12
+            card audit: nothing links a client to a recurring plan.) Ad Cash Collected/Ad Total Revenue/
             Ad Spend/ROAS moved into their own "Paid Ad Performance" section
             further down the page — a distinct, narrower figure from the cash/
             revenue above, kept out of the top row so it doesn't compete with
             the page's real headline numbers. */}
         {!!stats && (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {/* These two plot the same per-day `stats.series` the cash hero
                 above already charts — the daily numbers were always there,
                 the tiles just never asked for them and so rendered the
@@ -2327,13 +2325,6 @@ function Dashboard() {
               spark={stats.series.map((point) => point.contractValue)}
               sparkLabels={stats.series.map((point) => point.d)}
               supporting={formatRangeLabel(range) + (c?.fxIncomplete ? " · FX incomplete" : "")}
-            />
-            <KpiCard
-              label="MRR — Low Ticket"
-              value="Not tracked"
-              unavailable
-              supporting="Requires a client-level recurring-revenue field this schema doesn't have yet."
-              className="opacity-70"
             />
             <KpiCard
               label="Low Ticket Active"

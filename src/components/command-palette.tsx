@@ -97,7 +97,6 @@ const METRICS: { label: string; page: string; to: string; search?: Record<string
   // Main Hub — top executive row + Company KPIs + Level 2 Operating Metrics
   { label: "Total Cash Collected", page: "Main Hub", to: "/dashboard" },
   { label: "Total Revenue Generated", page: "Main Hub", to: "/dashboard" },
-  { label: "MRR — Low Ticket", page: "Main Hub", to: "/dashboard" },
   { label: "Low Ticket Active", page: "Main Hub", to: "/dashboard" },
   { label: "High Ticket Active", page: "Main Hub", to: "/dashboard" },
   { label: "New Leads", page: "Main Hub", to: "/dashboard" },
@@ -108,7 +107,7 @@ const METRICS: { label: string; page: string; to: string; search?: Record<string
   { label: "App → Booked", page: "Main Hub", to: "/dashboard" },
   { label: "Application Quality", page: "Main Hub", to: "/dashboard" },
   { label: "Close Rate (on show)", page: "Main Hub", to: "/dashboard" },
-  { label: "Avg first response time", page: "Main Hub", to: "/dashboard" },
+  { label: "First response time (median)", page: "Main Hub", to: "/dashboard" },
   { label: "Convo-to-link sent rate", page: "Main Hub", to: "/dashboard" },
   { label: "Daily inbound volume pace", page: "Main Hub", to: "/dashboard" },
   { label: "Student Cash Logged", page: "Main Hub", to: "/dashboard" },

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 /* eslint-disable @typescript-eslint/no-explicit-any -- legacy dynamic Supabase rows in this shared module */
+import { useCommissions } from "@/hooks/use-commissions";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentOrg, useAuth } from "@/hooks/use-auth";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
@@ -432,6 +433,8 @@ export function ActivityModule({ role, title, subtitle }: Props) {
   const [speedCampaign, setSpeedCampaign] = useState("all");
   const [speedSlaSelected, setSpeedSlaSelected] = useState<"within" | "outside" | null>(null);
   const isDialer = role === "inbound_dialer";
+  const commissions = useCommissions();
+  const payoutPct = isDialer ? commissions.dialerPct : commissions.setterPct;
   // Part C3 — leaderboard's own metric selector + independent date range,
   // defaulting to inherit the page range until explicitly overridden.
   const [lbMetric, setLbMetric] = useState<string>("cash");
@@ -2509,8 +2512,8 @@ export function ActivityModule({ role, title, subtitle }: Props) {
           </div>
           <MoneyInstrument
             series={moneySeries}
-            payoutPct={5}
-            payoutCents={cashCents * 0.05}
+            payoutPct={payoutPct ?? undefined}
+            payoutCents={payoutPct == null ? undefined : (cashCents * payoutPct) / 100}
             cashRatePct={revCents ? (cashCents / revCents) * 100 : null}
             onCashClick={() => setSelected({ kind: "money", metric: "cash" })}
             fmtMoney={money}

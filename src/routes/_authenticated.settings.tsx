@@ -40,6 +40,7 @@ import {
   type WorkspaceSettings,
   type NotificationSettingsT,
   type CommsSettingsT,
+  type CommissionSettingsT,
 } from "@/lib/workspace-settings.functions";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -198,6 +199,7 @@ function Settings() {
         <SchedulingSection orgId={org?.org_id} isAdmin={isAdmin} />
         <NotificationsSection orgId={org?.org_id} isAdmin={isAdmin} />
         <CommsSection orgId={org?.org_id} isAdmin={isAdmin} />
+        <CommissionsSection orgId={org?.org_id} isAdmin={isAdmin} />
         <ContentEngineSection orgId={org?.org_id} isAdmin={isAdmin} />
 
         <Section
@@ -388,6 +390,128 @@ function SchedulingSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boolea
           ) : (
             <p className="text-2xs text-muted-foreground">
               Only workspace owners and admins can change this.
+            </p>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+const COMMISSION_FIELDS: Array<{ key: keyof CommissionSettingsT; label: string }> = [
+  { key: "closerPct", label: "Closers" },
+  { key: "setterPct", label: "DM setters" },
+  { key: "dialerPct", label: "Inbound dialers" },
+];
+
+/**
+ * What each role earns, as a percent of the cash they're credited with.
+ * Blank means no payout line on that role's page — the app never assumes a
+ * rate the business didn't give it.
+ */
+function CommissionsSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boolean }) {
+  const { devBypass } = useAuth();
+  const qc = useQueryClient();
+  const getFn = useServerFn(getWorkspaceSettingsFn);
+  const updateFn = useServerFn(updateWorkspaceSettingsFn);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["workspace-settings", orgId, devBypass],
+    enabled: devBypass || !!orgId,
+    queryFn: () =>
+      devBypass ? Promise.resolve(DEFAULT_WORKSPACE_SETTINGS) : getFn({ data: { orgId: orgId! } }),
+  });
+
+  const [draft, setDraft] = useState<Record<keyof CommissionSettingsT, string>>({
+    closerPct: "",
+    setterPct: "",
+    dialerPct: "",
+  });
+  const [seeded, setSeeded] = useState(false);
+  if (data && !seeded) {
+    const c = data.commissions;
+    const str = (v: number | null) => (v == null ? "" : String(v));
+    setDraft({
+      closerPct: str(c.closerPct),
+      setterPct: str(c.setterPct),
+      dialerPct: str(c.dialerPct),
+    });
+    setSeeded(true);
+  }
+
+  const parsed = Object.fromEntries(
+    COMMISSION_FIELDS.map(({ key }) => {
+      const t = draft[key].trim();
+      return [key, t === "" ? null : Number(t)];
+    }),
+  ) as CommissionSettingsT;
+  const invalid = COMMISSION_FIELDS.some(({ key }) => {
+    const v = parsed[key];
+    return v != null && (!Number.isFinite(v) || v < 0 || v > 100);
+  });
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (devBypass) return { ...DEFAULT_WORKSPACE_SETTINGS, commissions: parsed };
+      return updateFn({ data: { orgId: orgId!, commissions: parsed } });
+    },
+    onSuccess: (saved) => {
+      toast.success("Commission rates saved");
+      qc.setQueryData(["workspace-settings", orgId, devBypass], saved);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  return (
+    <Section
+      title="Commissions"
+      description="Each role's cut of the cash they're credited with. Their page shows what's owed for the date range. Leave a role blank and no payout is shown for it."
+    >
+      {isLoading ? (
+        <div className="py-6 text-center text-xs text-muted-foreground">
+          <Loader2 className="h-4 w-4 mx-auto animate-spin" />
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {COMMISSION_FIELDS.map(({ key, label }) => (
+              <div key={key} className="space-y-1">
+                <Label htmlFor={`commission-${key}`} className="text-xs">
+                  {label} (%)
+                </Label>
+                <Input
+                  id={`commission-${key}`}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  placeholder="Not set"
+                  value={draft[key]}
+                  disabled={!isAdmin}
+                  onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                />
+              </div>
+            ))}
+          </div>
+          {invalid && <p className="text-3xs text-destructive">Use a percent from 0 to 100.</p>}
+          {isAdmin ? (
+            <Button
+              size="sm"
+              className="gap-1.5"
+              onClick={() => save.mutate()}
+              disabled={save.isPending || invalid}
+            >
+              {save.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}{" "}
+              Save
+            </Button>
+          ) : (
+            <p className="text-2xs text-muted-foreground">
+              Only workspace owners and admins can change these.
             </p>
           )}
         </div>

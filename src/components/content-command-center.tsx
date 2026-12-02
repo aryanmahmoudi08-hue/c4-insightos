@@ -216,6 +216,8 @@ type Props = {
   /** cash_collected_cents per closed call id — the Sankey's real cash
    * source, joined via canonicalPathsByModel's callId (Priority 2). */
   callCashById?: Record<string, number>;
+  /** Closes and cash per post via its tracked link (content-outcomes.ts). */
+  outcomesByPiece?: Record<string, { closes: number; cashCents: number }>;
   stories?: ContentStoriesSummary;
   /** AI Bottleneck Read — undefined until the caller has run analyzeContentSystemFn once. */
   bottleneckRead?: BottleneckReadResult;
@@ -267,6 +269,7 @@ export function ContentCommandCenter({
   traffic,
   attributionSummary,
   callCashById = {},
+  outcomesByPiece = {},
   stories,
   bottleneckRead,
   onAnalyzeBottlenecks,
@@ -394,8 +397,12 @@ export function ContentCommandCenter({
     const followersGained = rows.reduce((sum, row) => sum + (row.followers_gained ?? 0), 0);
     const profileVisits = rows.reduce((sum, row) => sum + (row.profile_visits ?? 0), 0);
     const leads = rows.reduce((sum, row) => sum + (row.leads_generated ?? 0), 0);
-    const closes = rows.reduce((sum, row) => sum + (row.closes ?? 0), 0);
-    const cash = rows.reduce((sum, row) => sum + (row.cash_collected_cents ?? 0), 0);
+    // content_metrics.closes/.cash_collected_cents are never written; these
+    // come from leads who arrived through each post's tracked link instead.
+    const outcomes = visiblePieces.map((p) => outcomesByPiece[p.id]).filter(Boolean);
+    const closes = outcomes.reduce((sum, o) => sum + o.closes, 0);
+    const cash = outcomes.reduce((sum, o) => sum + o.cashCents, 0);
+    const hasOutcomes = outcomes.length > 0;
     const hasReach = rows.some((row) => row.reach != null && row.reach > 0);
     const hasInteractions = rows.some((row) => interactionsOf(row) > 0);
     const hasFollowers = rows.some((row) => row.followers_gained != null);
@@ -477,6 +484,7 @@ export function ContentCommandCenter({
       leads,
       closes,
       cash,
+      hasOutcomes,
       hasReach,
       hasFollowers,
       averageWatchPct,
@@ -485,7 +493,7 @@ export function ContentCommandCenter({
       trend,
       types,
     };
-  }, [visiblePieces]);
+  }, [visiblePieces, outcomesByPiece]);
 
   // Format Mix drill-down rows — scoped to visiblePieces (already filtered
   // by every active Filter Intelligence dimension: funnel stage/mechanism/
@@ -517,7 +525,7 @@ export function ContentCommandCenter({
       key: "cash",
       label: "Cash",
       align: "right",
-      render: (p) => money(metricOf(p).cash_collected_cents ?? 0),
+      render: (p) => (outcomesByPiece[p.id] ? money(outcomesByPiece[p.id].cashCents) : "—"),
     },
   ];
 
@@ -525,19 +533,22 @@ export function ContentCommandCenter({
     () =>
       [...visiblePieces]
         .sort((a, b) => {
+          if (sortKey === "cash")
+            return (
+              (outcomesByPiece[b.id]?.cashCents ?? -1) - (outcomesByPiece[a.id]?.cashCents ?? -1)
+            );
           const left = metricOf(a);
           const right = metricOf(b);
           const value = (metric: ContentCommandMetric) => {
             if (sortKey === "reach") return metric.reach ?? -1;
             if (sortKey === "engagement")
               return metric.views ? (interactionsOf(metric) / metric.views) * 100 : -1;
-            if (sortKey === "cash") return metric.cash_collected_cents ?? -1;
             return metric.views ?? -1;
           };
           return value(right) - value(left);
         })
         .slice(0, 6),
-    [visiblePieces, sortKey],
+    [visiblePieces, sortKey, outcomesByPiece],
   );
 
   return (
@@ -674,21 +685,17 @@ export function ContentCommandCenter({
           icon={<UserRound className="h-4 w-4" />}
           muted={!stats.hasFollowers}
         />
-        {/* stats.cash/stats.closes sum content_metrics.cash_collected_cents/
-            .closes, which have no write path anywhere in the app (same dead
-            field the Sankey above was already corrected to stop reading —
-            see the Priority 2/3 comment on MoneyOriginSection). Showing
-            money(0)/fmt(0) here would read as "this content made zero cash,"
-            which is a different claim than "this isn't tracked" — render the
-            honest state instead. Remove this override once a real write path
-            to these two columns exists. */}
         <CommandKpi
           label="Cash attributed"
-          value="Not tracked"
-          sub={`${fmt(stats.leads)} leads · content_metrics cash/closes fields aren't logged — see canonical paths below`}
+          value={stats.hasOutcomes ? money(stats.cash) : "—"}
+          sub={
+            stats.hasOutcomes
+              ? `${fmt(stats.closes)} closes from leads who came through these posts' tracked links`
+              : "No leads came through these posts' tracked links yet"
+          }
           spectrum="hot"
           icon={<Layers3 className="h-4 w-4" />}
-          muted
+          muted={!stats.hasOutcomes}
         />
       </div>
 
@@ -1189,10 +1196,10 @@ export function ContentCommandCenter({
                         <td className="px-3 py-3 text-right font-sans tabular-nums text-xs">
                           {replay != null ? `${replay.toFixed(2)}×` : "—"}
                         </td>
-                        {/* content_metrics.cash_collected_cents has no write path — see the
-                            "Cash attributed" CommandKpi above for the same override. */}
-                        <td className="px-4 py-3 text-right font-sans tabular-nums text-xs text-muted-foreground md:px-5">
-                          Not tracked
+                        <td className="px-4 py-3 text-right font-sans tabular-nums text-xs md:px-5">
+                          {outcomesByPiece[piece.id]
+                            ? money(outcomesByPiece[piece.id].cashCents)
+                            : "—"}
                         </td>
                       </tr>
                     );
