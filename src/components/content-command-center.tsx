@@ -1,16 +1,6 @@
 import React from "react";
 import { useMemo, useState, type CSSProperties } from "react";
-import {
-  BarChart3,
-  Eye,
-  Heart,
-  Layers3,
-  Radio,
-  Sparkles,
-  Users,
-  UserRound,
-  Video,
-} from "lucide-react";
+import { BarChart3, Eye, Heart, Layers3, Radio, Sparkles, UserRound, Video } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -1228,13 +1218,7 @@ export function ContentCommandCenter({
         onReelTargetChange={onReelTargetChange}
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <AvailabilityCard
-          icon={<Users className="h-4 w-4" />}
-          label="Audience snapshot"
-          value="Not connected"
-          detail="Followers, demographics, countries, and cities need an account-level source."
-        />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <AvailabilityCard
           icon={<Radio className="h-4 w-4" />}
           label="Stories"

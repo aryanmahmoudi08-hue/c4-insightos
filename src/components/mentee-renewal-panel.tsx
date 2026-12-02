@@ -1739,14 +1739,6 @@ export function MenteeRenewalPanel({
             {/* Collected LTV by offer moved into the "LTV by offer" tab as a
                 column next to Contracted — still never blended into one
                 number, just no longer a separate tab click away. */}
-            <div className="rounded-lg border border-border/60 bg-muted/10 p-3 text-2xs text-muted-foreground">
-              <span className="font-medium text-foreground">Not connected: </span>
-              Gross/Net Revenue Retention, Save/Recovery Rate, Default vs. Cancellation Rate, and
-              Average Time to Pay in Full are not shown here — this schema has no period-cohort
-              snapshot table and no historical risk-state-transition log, so any of these would
-              require guessing rather than computing a real number. They can be added once that
-              tracking exists.
-            </div>
           </TabsContent>
 
           <TabsContent value="table">

@@ -2971,14 +2971,6 @@ export function ActivityModule({ role, title, subtitle }: Props) {
                     label: "Qualified Conversations",
                   }),
               },
-              {
-                key: "positive-intent",
-                label: "Positive-Intent Replies",
-                value: "Not Tracked",
-                spectrum: "cold",
-                empty: true,
-                emptyHint: "No reply-outcome/sentiment field exists in the data model yet.",
-              },
             ]}
           />
         )}

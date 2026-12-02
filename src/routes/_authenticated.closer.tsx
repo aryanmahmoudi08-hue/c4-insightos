@@ -1,4 +1,5 @@
 import { createFileRoute, useSearch, useNavigate, Link } from "@tanstack/react-router";
+import { linkPaymentsToCalls, type LinkCall } from "@/lib/payment-call-link";
 import { useCommissions } from "@/hooks/use-commissions";
 import { hasPlanAnswer, isPifClose, pifRate } from "@/lib/pif-rate";
 import { useCallVolume } from "@/hooks/use-call-volume";
@@ -1283,31 +1284,76 @@ function Closer() {
   // "Unavailable"; the payments table exists and is queryable, so this is
   // wired for real instead of left as a permanent placeholder.
   const listCallIds = useMemo(() => list.map((c) => c.id), [list]);
+  // Payments rarely carry a call id (no processor webhook sends one), so they
+  // are tied to calls through client → lead → that lead's call instead
+  // (payment-call-link.ts) — the same path the sale announcement uses.
+  const linkCalls = useMemo<LinkCall[]>(
+    () =>
+      list.map((c) => ({
+        id: c.id,
+        lead_id: (c.leads as { id?: string } | null)?.id ?? null,
+        closed: c.closed ?? null,
+        scheduled_for: c.scheduled_for ?? null,
+      })),
+    [list],
+  );
   const { data: callPayments = [] } = useQuery({
     queryKey: ["closer-call-payments", orgId, listCallIds.join(",")],
-    enabled: !!orgId && listCallIds.length > 0,
+    enabled: !!orgId && listCallIds.length > 0 && !devBypass,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("payments")
-        .select("call_id, amount_cents, status, collected_at")
-        .eq("org_id", orgId!)
-        .in("call_id", listCallIds);
-      if (error) throw error;
-      return data ?? [];
+      type Pay = {
+        id: string;
+        call_id: string | null;
+        client_id: string | null;
+        amount_cents: number;
+        status: string;
+        collected_at: string;
+      };
+      const cols = "id, call_id, client_id, amount_cents, status, collected_at";
+      const chunks = <T,>(xs: T[]) =>
+        Array.from({ length: Math.ceil(xs.length / 200) }, (_, i) =>
+          xs.slice(i * 200, i * 200 + 200),
+        );
+      const leadIds = [...new Set(linkCalls.map((c) => c.lead_id).filter((x): x is string => !!x))];
+      const clients: Array<{ id: string; lead_id: string | null }> = [];
+      for (const ids of chunks(leadIds)) {
+        const { data, error } = await supabase
+          .from("clients")
+          .select("id, lead_id")
+          .eq("org_id", orgId!)
+          .in("lead_id", ids);
+        if (error) throw error;
+        clients.push(...(data ?? []));
+      }
+      const byId = new Map<string, Pay>();
+      for (const ids of chunks(listCallIds)) {
+        const { data, error } = await supabase
+          .from("payments")
+          .select(cols)
+          .eq("org_id", orgId!)
+          .in("call_id", ids);
+        if (error) throw error;
+        for (const p of (data ?? []) as Pay[]) byId.set(p.id, p);
+      }
+      for (const ids of chunks(clients.map((c) => c.id))) {
+        const { data, error } = await supabase
+          .from("payments")
+          .select(cols)
+          .eq("org_id", orgId!)
+          .in("client_id", ids);
+        if (error) throw error;
+        for (const p of (data ?? []) as Pay[]) byId.set(p.id, p);
+      }
+      const inList = new Set(listCallIds);
+      return linkPaymentsToCalls(linkCalls, clients, [...byId.values()]).filter(
+        (p) => p.call_id && inList.has(p.call_id),
+      );
     },
   });
-  // Remediation (metric-dictionary audit, SALE-0395–0400): none of the five
-  // processor webhooks (stripe/paypal/fanbasis/wise/whop) carry any
-  // call-identifying field in their payloads — verified by inspecting all
-  // five handlers — so `payments.call_id` is never set today. That makes
-  // `callPayments` above permanently empty, which previously made
-  // "Future Scheduled Cash" silently compute the FULL contract value as
-  // still-owed (as if $0 had ever been collected) instead of admitting the
-  // linkage is missing. This org-wide check (independent of the current
-  // date range/call list) tells us whether call-level linkage is
-  // functioning AT ALL for this org, so the stats below can distinguish
-  // "no payments happened" from "payments happened but aren't linked to a
-  // call yet" — never silently treating the latter as $0 collected.
+  // Whether payments can be tied to calls at all for this org (any payment
+  // with a call or a client). Until one can, the stats below that depend on
+  // "how much was collected against this call" stay Unavailable rather than
+  // reading a missing link as $0 collected.
   const { data: orgHasLinkedPayments = false } = useQuery({
     queryKey: ["closer-org-has-linked-payments", orgId],
     enabled: !!orgId,
@@ -1316,7 +1362,7 @@ function Closer() {
         .from("payments")
         .select("id")
         .eq("org_id", orgId!)
-        .not("call_id", "is", null)
+        .or("call_id.not.is.null,client_id.not.is.null")
         .limit(1);
       if (error) throw error;
       return (data ?? []).length > 0;
@@ -1543,7 +1589,19 @@ function Closer() {
         const closesForSource = rows.filter((c) => c.closed || c.status === "closed").length;
         const contractedCents = rows.reduce((sum, c) => sum + (c.contract_value_cents ?? 0), 0);
         const cashForSource = rows.reduce((sum, c) => sum + (c.cash_collected_cents ?? 0), 0);
+        // Share of this source's payments that failed or were refunded,
+        // from payments tied to its calls (payment-call-link.ts).
+        const sourceCallIds = new Set(rows.map((c) => c.id));
+        const sourcePayments = callPayments.filter(
+          (p) => p.call_id && sourceCallIds.has(p.call_id),
+        );
+        const badPayments = sourcePayments.filter(
+          (p) => p.status === "failed" || p.status === "refunded",
+        ).length;
         return {
+          refundDefaultRatePct: sourcePayments.length
+            ? (badPayments / sourcePayments.length) * 100
+            : null,
           label: s.label,
           shows,
           qualified,
@@ -1555,7 +1613,7 @@ function Closer() {
           collectionRatePct: contractedCents ? (cashForSource / contractedCents) * 100 : null,
         };
       }),
-    [list, channelSources],
+    [list, channelSources, callPayments],
   );
   const avgCashPerBooked = onCalendar ? cashCents / onCalendar : 0;
   const avgCashPerShowed = showed ? cashCents / showed : 0;
@@ -4379,8 +4437,10 @@ function Closer() {
                         <td className="p-3 text-right font-sans tabular-nums">
                           {s.collectionRatePct == null ? "—" : `${s.collectionRatePct.toFixed(1)}%`}
                         </td>
-                        <td className="p-3 text-right font-sans tabular-nums text-muted-foreground">
-                          Not tracked
+                        <td className="p-3 text-right font-sans tabular-nums">
+                          {s.refundDefaultRatePct == null
+                            ? "—"
+                            : `${s.refundDefaultRatePct.toFixed(1)}%`}
                         </td>
                       </tr>
                     ))}

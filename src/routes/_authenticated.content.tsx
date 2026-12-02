@@ -681,7 +681,7 @@ function ContentIntel() {
     },
   });
 
-  const { data: pieces } = useQuery({
+  const { data: loggedPieces } = useQuery({
     queryKey: ["content", orgId, devBypass, demoMode],
     enabled: devBypass || !!orgId,
     queryFn: async () => {
@@ -699,6 +699,32 @@ function ContentIntel() {
       return data as unknown as PieceRow[];
     },
   });
+  // Leads, closes and cash on each post come from leads who arrived through
+  // its tracked link (content-outcomes.ts) — the logged leads number is kept
+  // only for posts with no tracked leads, and the logged closes/cash fields,
+  // which nothing writes, are replaced outright. Folded in here so every
+  // total, export and the post coach read the same figures.
+  const pieces = useMemo(
+    () =>
+      loggedPieces?.map((p) => {
+        const o = outcomesByPiece[p.id];
+        const [m, ...rest] = p.content_metrics ?? [];
+        if (!m) return p;
+        return {
+          ...p,
+          content_metrics: [
+            {
+              ...m,
+              leads_generated: o ? o.leads : m.leads_generated,
+              closes: o ? o.closes : null,
+              cash_collected_cents: o ? o.cashCents : null,
+            },
+            ...rest,
+          ],
+        };
+      }),
+    [loggedPieces, outcomesByPiece],
+  );
 
   // Stories aggregate — real story_slides + slide_metrics tables (see
   // SlidesPanel below for the per-piece management UI). The discovery found
@@ -1194,7 +1220,12 @@ function ContentIntel() {
                     <th className="text-center p-3">Funnel</th>
                     <th className="text-center p-3">Link</th>
                     <th className="text-right p-3 font-sans tabular-nums">Views</th>
-                    <th className="text-right p-3 font-sans tabular-nums">Leads</th>
+                    <th
+                      className="text-right p-3 font-sans tabular-nums"
+                      title="Leads who came through this post's tracked link; the number logged by hand if none did"
+                    >
+                      Leads
+                    </th>
                     <th
                       className="text-right p-3 font-sans tabular-nums"
                       title="Closed calls from leads who came through this post's tracked link"
