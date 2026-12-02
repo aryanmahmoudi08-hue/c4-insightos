@@ -106,14 +106,19 @@ describe("transparent health", () => {
 
   it("returns healthy when available dimensions have no risk signals", () => {
     expect(
-      evaluateTransparentHealth({
-        renewalDate: "2026-12-01",
-        renewalConversationStarted: true,
-        overdueCents: 0,
-        failedCents: 0,
-        daysSinceActivity: 2,
-        unresolvedFollowUp: false,
-      }),
+      evaluateTransparentHealth(
+        {
+          renewalDate: "2026-12-01",
+          renewalConversationStarted: true,
+          overdueCents: 0,
+          failedCents: 0,
+          daysSinceActivity: 2,
+          unresolvedFollowUp: false,
+        },
+        // Pinned: with the real clock this renewal date went overdue on
+        // 2026-12-02 and the "healthy" expectation silently became false.
+        new Date(2026, 10, 1, 12),
+      ),
     ).toMatchObject({ status: "healthy", score: 100, availableDimensions: 5 });
   });
 });
