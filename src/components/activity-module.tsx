@@ -65,6 +65,7 @@ import { RepLeaderboard, type RepMetricOption } from "@/components/rep-leaderboa
 import { PageHero } from "@/components/page-hero";
 import { FunnelInstrument } from "@/components/funnel-instrument";
 import { MoneyInstrument, type MoneyPoint } from "@/components/money-instrument";
+import { VerifiedCashStrip } from "@/components/rep-cash";
 import { KpiBand, type KpiBandItem } from "@/components/kpi-band";
 import { OperationalWorkflowPanel } from "@/components/operational-workflow-panel";
 import { DialerFollowUpRows } from "@/components/dialer-followup-list";
@@ -2519,6 +2520,7 @@ export function ActivityModule({ role, title, subtitle }: Props) {
             fmtMoney={money}
           />
         </div>
+        <VerifiedCashStrip role="setter" memberName={member === ALL_MEMBERS ? null : member} />
         <RateSmallMultiples charts={rateCharts} />
       </>
     );

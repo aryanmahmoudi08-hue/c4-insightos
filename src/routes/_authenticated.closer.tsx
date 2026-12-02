@@ -150,6 +150,7 @@ import {
 } from "@/lib/kpi-targets";
 import { actualFromCalls, sliceCallsToWindow, type CallActualRow } from "@/lib/rep-kpi-actuals";
 import { useMoney } from "@/hooks/use-money";
+import { VerifiedCashStrip } from "@/components/rep-cash";
 import { ChartTooltip } from "@/components/chart-tooltip";
 
 export const Route = createFileRoute("/_authenticated/closer")({ component: Closer });
@@ -3728,6 +3729,10 @@ function Closer() {
           return (
             <>
               {sectionHeader("A · Money & closing performance")}
+              <VerifiedCashStrip
+                role="closer"
+                memberName={member === ALL_MEMBERS ? null : member}
+              />
               <KpiBand items={chartedKpiItems} title="Closer · Key Metrics" />
               <MoneyInstrument
                 series={moneySeries}

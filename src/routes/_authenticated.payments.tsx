@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { RepCreditAdmin } from "@/components/rep-cash";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -1298,6 +1299,8 @@ function PaymentsPage() {
             </div>
           )}
         </div>
+
+        {canLogPayments && <RepCreditAdmin />}
 
         <div className="flex items-center gap-2">
           <div className="eyebrow">— Payment Breakdown</div>

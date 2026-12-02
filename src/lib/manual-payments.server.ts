@@ -9,7 +9,12 @@ import type { LogPaymentInput } from "./manual-payments.functions";
 import { SETTER_ROSTER_ROLES } from "./payments-ledger";
 import { resourcePermission } from "./resource-permission.server";
 
-export async function logManualPayment(input: LogPaymentInput, userId: string) {
+export async function logManualPayment(
+  input: LogPaymentInput,
+  userId: string,
+  /** Extra provenance kept on the payment (e.g. the rep submission it came from). */
+  extraRaw: Record<string, unknown> = {},
+) {
   const perm = await resourcePermission(input.orgId, userId, "payments");
   if (!perm.member) throw new Error("You are not a member of this workspace.");
   if (!perm.can_edit)
@@ -95,6 +100,7 @@ export async function logManualPayment(input: LogPaymentInput, userId: string) {
         note: input.note || null,
         email: client.email?.trim().toLowerCase() || null,
         name: client.full_name || null,
+        ...extraRaw,
       },
     } as never)
     .select("id")

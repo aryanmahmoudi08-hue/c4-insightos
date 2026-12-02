@@ -32,6 +32,7 @@ import {
   parseAmountToCents,
 } from "@/lib/payments-ledger";
 import { logPaymentFn } from "@/lib/manual-payments.functions";
+import { submitPaymentFn } from "@/lib/rep-cash.functions";
 import { cn } from "@/lib/utils";
 import { useRepRoster, type RosterRep } from "@/hooks/use-rep-roster";
 
@@ -55,6 +56,9 @@ export function LogPaymentDialog({
   clients,
   devBypass,
   defaultClientId,
+  mode = "log",
+  defaultCloserId = "",
+  defaultSetterId = "",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -62,9 +66,16 @@ export function LogPaymentDialog({
   clients: { id: string; full_name: string }[];
   devBypass: boolean;
   defaultClientId?: string;
+  /** "submit": a rep sends it for approval instead of logging it — it's
+   *  received money only, and needs a reference as proof. */
+  mode?: "log" | "submit";
+  defaultCloserId?: string;
+  defaultSetterId?: string;
 }) {
   const qc = useQueryClient();
   const logPayment = useServerFn(logPaymentFn);
+  const submitPayment = useServerFn(submitPaymentFn);
+  const submitting = mode === "submit";
   const roster = useRepRoster(orgId, devBypass);
   const sortedClients = useMemo(
     () => [...clients].sort((a, b) => a.full_name.localeCompare(b.full_name)),
@@ -81,8 +92,8 @@ export function LogPaymentDialog({
   const [failureReason, setFailureReason] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
-  const [closerId, setCloserId] = useState("");
-  const [setterId, setSetterId] = useState("");
+  const [closerId, setCloserId] = useState(defaultCloserId);
+  const [setterId, setSetterId] = useState(defaultSetterId);
   const [tried, setTried] = useState(false);
 
   const reset = () => {
@@ -96,8 +107,8 @@ export function LogPaymentDialog({
     setFailureReason("");
     setReference("");
     setNote("");
-    setCloserId("");
-    setSetterId("");
+    setCloserId(defaultCloserId);
+    setSetterId(defaultSetterId);
     setTried(false);
   };
 
@@ -111,12 +122,32 @@ export function LogPaymentDialog({
       : date > today()
         ? "That date is in the future."
         : null,
+    reference:
+      submitting && !reference.trim()
+        ? "Add the transaction ID or reference, so it can be checked."
+        : null,
   };
   const valid = !Object.values(problems).some(Boolean);
 
   const save = useMutation({
     mutationFn: async () => {
       if (devBypass) return { id: "preview" };
+      if (submitting)
+        return submitPayment({
+          data: {
+            orgId: orgId!,
+            clientId,
+            amountCents: cents!,
+            currency,
+            collectedOn: date,
+            processor: processor as ProcessorKey,
+            paymentType: paymentType || null,
+            reference: reference.trim(),
+            note: note || undefined,
+            closerMemberId: closerId || null,
+            setterMemberId: setterId || null,
+          },
+        });
       return logPayment({
         data: {
           orgId: orgId!,
@@ -140,9 +171,17 @@ export function LogPaymentDialog({
       toast.success(
         devBypass
           ? "Preview only: nothing was saved."
-          : `Logged ${status === "failed" ? "a failed payment" : "a payment"} for ${who}.`,
+          : submitting
+            ? `Sent for approval: ${who}'s payment. It counts once it's approved.`
+            : `Logged ${status === "failed" ? "a failed payment" : "a payment"} for ${who}.`,
       );
-      for (const key of ["payments-ledger", "payments-recovery", "payment-schedule-items"])
+      for (const key of [
+        "payments-ledger",
+        "payments-recovery",
+        "payment-schedule-items",
+        "payment-submissions",
+        "rep-cash",
+      ])
         qc.invalidateQueries({ queryKey: [key] });
       reset();
       onOpenChange(false);
@@ -168,11 +207,11 @@ export function LogPaymentDialog({
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Log a payment</DialogTitle>
+          <DialogTitle>{submitting ? "Submit a payment" : "Log a payment"}</DialogTitle>
           <DialogDescription>
-            For money that didn't come through a connected processor: Venmo, Zelle, e-Transfer, a
-            wire or a crypto wallet. It shows in the ledger, the totals and Discord like any other
-            payment.
+            {submitting
+              ? "Took a payment by Venmo, Zelle, e-Transfer, wire or crypto? Send it here with its reference. An admin checks it, and once it's approved it counts toward your verified cash."
+              : "For money that didn't come through a connected processor: Venmo, Zelle, e-Transfer, a wire or a crypto wallet. It shows in the ledger, the totals and Discord like any other payment."}
           </DialogDescription>
         </DialogHeader>
 
@@ -295,7 +334,7 @@ export function LogPaymentDialog({
             </div>
           </div>
 
-          <div className="grid gap-1.5">
+          <div className={cn("grid gap-1.5", submitting && "hidden")}>
             <Label>Did it go through?</Label>
             <div className="flex rounded-lg border border-border p-0.5" role="radiogroup">
               {(
@@ -354,15 +393,18 @@ export function LogPaymentDialog({
           </div>
 
           <div className="grid gap-1.5">
-            <Label htmlFor="lp-ref">Reference (optional)</Label>
+            <Label htmlFor="lp-ref">{submitting ? "Reference" : "Reference (optional)"}</Label>
             <Input
               id="lp-ref"
               placeholder="Transaction ID, wire reference or wallet tx hash"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
             />
+            {err(problems.reference)}
             <p className="text-2xs text-muted-foreground">
-              Stops the same payment being logged twice.
+              {submitting
+                ? "What the admin checks the payment against. Also stops it being counted twice."
+                : "Stops the same payment being logged twice."}
             </p>
           </div>
 
@@ -381,7 +423,13 @@ export function LogPaymentDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? "Logging…" : "Log payment"}
+              {save.isPending
+                ? submitting
+                  ? "Sending…"
+                  : "Logging…"
+                : submitting
+                  ? "Submit for approval"
+                  : "Log payment"}
             </Button>
           </DialogFooter>
         </form>
@@ -390,7 +438,7 @@ export function LogPaymentDialog({
   );
 }
 
-function RepSelect({
+export function RepSelect({
   id,
   label,
   value,
