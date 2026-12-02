@@ -154,6 +154,10 @@ const LayoutSettings = z.object({
   hiddenEverywhere: StringList.default([]),
   hiddenBands: z.record(z.string().max(200), StringList).default({}),
   hiddenIntegrations: StringList.default([]),
+  /** page → card key → position (card-layout.ts). */
+  cardOrder: z
+    .record(z.string().max(200), z.record(z.string().max(200), z.number().int().min(0).max(10_000)))
+    .default({}),
 });
 
 /** The company's pages reps make links to (rep-links.ts). */

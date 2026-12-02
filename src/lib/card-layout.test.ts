@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_LAYOUT,
   cardKey,
+  cardPosition,
+  moveKey,
+  resetPageOrder,
+  setSectionOrder,
   cardSource,
   isBandHidden,
   isCardHidden,
@@ -74,6 +78,28 @@ describe("hiding", () => {
         hiddenEverywhere: ["a"],
         hiddenCards: { "/x": ["b"] },
       },
+    );
+  });
+});
+
+describe("card order", () => {
+  it("moves a card to where it was dropped", () => {
+    expect(moveKey(["a", "b", "c", "d"], "a", "c")).toEqual(["b", "c", "a", "d"]);
+    expect(moveKey(["a", "b", "c", "d"], "d", "b")).toEqual(["a", "d", "b", "c"]);
+    expect(moveKey(["a", "b"], "x", "b")).toEqual(["a", "b"]);
+  });
+  it("saves a section's order per page and resets it", () => {
+    let l = setSectionOrder(EMPTY_LAYOUT, "/dashboard/", ["cash", "calls"]);
+    expect(cardPosition(l, "/dashboard", "Calls")).toBe(2);
+    expect(cardPosition(l, "/dashboard", "Cash")).toBe(1);
+    expect(cardPosition(l, "/payments", "Cash")).toBeNull();
+    l = setSectionOrder(l, "/dashboard", ["leads"]);
+    expect(cardPosition(l, "/dashboard", "Calls")).toBe(2);
+    expect(cardPosition(resetPageOrder(l, "/dashboard"), "/dashboard", "Cash")).toBeNull();
+  });
+  it("reads a stored order and drops junk", () => {
+    expect(parseLayout({ cardOrder: { "/x": { a: 1, b: "2", c: Number.NaN } } }).cardOrder).toEqual(
+      { "/x": { a: 1 } },
     );
   });
 });

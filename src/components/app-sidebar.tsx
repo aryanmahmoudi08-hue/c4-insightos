@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { useCardLayout } from "@/hooks/use-card-layout";
+import { pageKey } from "@/lib/card-layout";
 import { clearOverrides } from "@/lib/demo-overrides";
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -45,6 +46,7 @@ import {
   SlidersHorizontal,
   Check,
   Link2,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -817,18 +819,39 @@ export function ThemeToggle() {
  *  section can be hidden or brought back in place. */
 function CustomizeToggle() {
   const cardLayout = useCardLayout();
+  const page = useRouterState({ select: (st) => st.location.pathname });
   if (!cardLayout?.canCustomize) return null;
   const on = cardLayout.customizing;
+  const reordered = Object.keys(cardLayout.layout.cardOrder[pageKey(page)] ?? {}).length > 0;
   return (
-    <Button
-      variant={on ? "default" : "outline"}
-      size="sm"
-      className="h-8 gap-1.5"
-      title={on ? "Done customizing" : "Customize this page"}
-      onClick={() => cardLayout.setCustomizing(!on)}
-    >
-      {on ? <Check className="h-3.5 w-3.5" /> : <SlidersHorizontal className="h-3.5 w-3.5" />}
-      <span className="hidden sm:inline">{on ? "Done" : "Customize"}</span>
-    </Button>
+    <>
+      {on && (
+        <span className="hidden text-2xs text-muted-foreground lg:inline">
+          Drag a card onto another to move it
+        </span>
+      )}
+      {on && reordered && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 gap-1.5"
+          title="Put this page's cards back in their original order"
+          onClick={() => cardLayout.resetOrder(page)}
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Reset order</span>
+        </Button>
+      )}
+      <Button
+        variant={on ? "default" : "outline"}
+        size="sm"
+        className="h-8 gap-1.5"
+        title={on ? "Done customizing" : "Customize this page"}
+        onClick={() => cardLayout.setCustomizing(!on)}
+      >
+        {on ? <Check className="h-3.5 w-3.5" /> : <SlidersHorizontal className="h-3.5 w-3.5" />}
+        <span className="hidden sm:inline">{on ? "Done" : "Customize"}</span>
+      </Button>
+    </>
   );
 }

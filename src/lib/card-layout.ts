@@ -13,6 +13,11 @@
  *   hiddenBands        page path → section (band) titles hidden on that page
  *   hiddenIntegrations integrations the business doesn't use: every card
  *                      fed by one is hidden ("we don't run Meta ads")
+ *   cardOrder          page path → card key → position, set by dragging a
+ *                      card onto another in Customize. Applied as CSS
+ *                      `order`, so it works in any grid without each page
+ *                      knowing about it; a card only moves within its own
+ *                      section.
  */
 
 export type CardLayout = {
@@ -20,6 +25,7 @@ export type CardLayout = {
   hiddenEverywhere: string[];
   hiddenBands: Record<string, string[]>;
   hiddenIntegrations: string[];
+  cardOrder: Record<string, Record<string, number>>;
 };
 
 export const EMPTY_LAYOUT: CardLayout = {
@@ -27,6 +33,7 @@ export const EMPTY_LAYOUT: CardLayout = {
   hiddenEverywhere: [],
   hiddenBands: {},
   hiddenIntegrations: [],
+  cardOrder: {},
 };
 
 /** "Cash Collected (30D)" → "cash-collected-30d". */
@@ -144,6 +151,41 @@ export function toggleIntegration(layout: CardLayout, integration: string): Card
   return { ...layout, hiddenIntegrations: toggle(layout.hiddenIntegrations, integration) };
 }
 
+/** Where a card sits on a page, or null when the page's order doesn't
+ *  mention it (it keeps its place in the page's own markup). */
+export function cardPosition(layout: CardLayout, page: string, label: string): number | null {
+  const pos = layout.cardOrder[pageKey(page)]?.[cardKey(label)];
+  return typeof pos === "number" ? pos : null;
+}
+
+/** `keys` moved so `moving` sits where `target` was. Unknown keys leave the
+ *  list as it is. */
+export function moveKey(keys: string[], moving: string, target: string): string[] {
+  const from = keys.indexOf(moving);
+  const to = keys.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return keys;
+  const next = keys.filter((k) => k !== moving);
+  next.splice(to, 0, moving);
+  return next;
+}
+
+/** Saves one section's cards in this order (positions 1..n). Other
+ *  sections on the page keep theirs. */
+export function setSectionOrder(layout: CardLayout, page: string, keys: string[]): CardLayout {
+  const p = pageKey(page);
+  const current = { ...(layout.cardOrder[p] ?? {}) };
+  keys.forEach((k, i) => {
+    current[k] = i + 1;
+  });
+  return { ...layout, cardOrder: { ...layout.cardOrder, [p]: current } };
+}
+
+/** Back to the page's built-in order. */
+export function resetPageOrder(layout: CardLayout, page: string): CardLayout {
+  const { [pageKey(page)]: _dropped, ...rest } = layout.cardOrder;
+  return { ...layout, cardOrder: rest };
+}
+
 /** Tolerant read of whatever is stored. */
 export function parseLayout(raw: unknown): CardLayout {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -160,5 +202,19 @@ export function parseLayout(raw: unknown): CardLayout {
     hiddenEverywhere: list(o.hiddenEverywhere),
     hiddenBands: map(o.hiddenBands),
     hiddenIntegrations: list(o.hiddenIntegrations),
+    cardOrder: Object.fromEntries(
+      Object.entries(
+        o.cardOrder && typeof o.cardOrder === "object"
+          ? (o.cardOrder as Record<string, unknown>)
+          : {},
+      ).map(([p, m]) => [
+        p,
+        Object.fromEntries(
+          Object.entries(m && typeof m === "object" ? (m as Record<string, unknown>) : {}).filter(
+            (e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]),
+          ),
+        ),
+      ]),
+    ),
   };
 }

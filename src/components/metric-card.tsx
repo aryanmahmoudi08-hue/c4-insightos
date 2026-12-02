@@ -1,9 +1,24 @@
 import { DemoEditableValue } from "@/components/demo-editable-value";
-import type { CSSProperties, ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, Eye, EyeOff, Minus, PlugZap } from "lucide-react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Minus,
+  PlugZap,
+} from "lucide-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useCardLayout } from "@/hooks/use-card-layout";
-import { cardSource, isCardHidden, isUnavailableValue } from "@/lib/card-layout";
+import {
+  cardKey,
+  cardPosition,
+  cardSource,
+  isCardHidden,
+  isUnavailableValue,
+  moveKey,
+} from "@/lib/card-layout";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +52,16 @@ const TONE_TO_VAR: Partial<Record<Tone, string>> = {
   destructive: "var(--destructive)",
   accent: "var(--accent)",
 };
+
+/** A section's cards as they're shown now: by saved position, then by
+ *  their place in the markup. */
+function sectionKeys(parent: HTMLElement): string[] {
+  return Array.from(parent.children)
+    .filter((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.cardKey)
+    .map((el, i) => ({ key: el.dataset.cardKey!, order: Number(el.style.order) || 0, i }))
+    .sort((a, b) => a.order - b.order || a.i - b.i)
+    .map((x) => x.key);
+}
 
 /**
  * Canonical InsightOS metric tile — the single visual source of truth for
@@ -137,6 +162,8 @@ export function MetricCard({
   const sourceConnected = !!source && !!cardLayout?.connected.has(source.integration);
   const hidden = !!cardLayout && isCardHidden(cardLayout.layout, page, label);
   const customizing = !!cardLayout?.customizing;
+  const key = cardKey(label);
+  const position = cardLayout ? cardPosition(cardLayout.layout, page, label) : null;
   // Nothing to drill into on a card with no data; it also keeps the Connect
   // link from being nested inside a button.
   if (unavailable) onClick = undefined;
@@ -343,19 +370,90 @@ export function MetricCard({
     "metric-card group w-full text-left",
     onClick && !customizing && "cursor-pointer",
     hidden && "opacity-45",
-    customizing && "outline-dashed outline-1 outline-offset-2 outline-border",
+    customizing && "cursor-grab outline-dashed outline-1 outline-offset-2 outline-border",
+    customizing &&
+      "data-[drop-target]:outline-2 data-[drop-target]:outline-solid data-[drop-target]:outline-accent data-[dragging]:opacity-50",
     className,
   );
-  const style = { "--chip-color": chipColor } as CSSProperties;
+  // A saved position becomes CSS `order`, so the card moves within whatever
+  // grid it sits in; cards the page's order doesn't mention keep their place.
+  const style = {
+    "--chip-color": chipColor,
+    ...(position != null ? { order: position } : {}),
+  } as CSSProperties;
+
+  // Customize: drag a card onto another in the same section to move it
+  // there. Pointer events rather than HTML drag-and-drop, so it works with a
+  // mouse, a trackpad and a finger; on touch the drag starts from the grip,
+  // so the rest of the card still scrolls the page.
+  const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!customizing || !cardLayout || e.button !== 0) return;
+    const el = e.currentTarget.closest<HTMLElement>("[data-card-key]");
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    const fromGrip = !!(e.target as HTMLElement).closest("[data-card-grip]");
+    if (e.pointerType === "touch" && !fromGrip) return;
+    if (!fromGrip && (e.target as HTMLElement).closest("button, a, input, [role='menuitem']"))
+      return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let active = false;
+    let target: HTMLElement | null = null;
+    const setTarget = (next: HTMLElement | null) => {
+      if (next === target) return;
+      target?.removeAttribute("data-drop-target");
+      target = next;
+      target?.setAttribute("data-drop-target", "");
+    };
+    const move = (ev: PointerEvent) => {
+      if (!active) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        active = true;
+        el.setAttribute("data-dragging", "");
+        document.body.style.userSelect = "none";
+      }
+      const under = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest<HTMLElement>("[data-card-key]");
+      setTarget(under && under !== el && under.parentElement === parent ? under : null);
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      el.removeAttribute("data-dragging");
+      document.body.style.userSelect = "";
+      const dropOn = target;
+      setTarget(null);
+      const moving = el.dataset.cardKey;
+      const onto = dropOn?.dataset.cardKey;
+      if (active && moving && onto)
+        cardLayout.reorderSection(page, moveKey(sectionKeys(parent), moving, onto));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
   if (onClick && !customizing) {
     return (
-      <button type="button" onClick={onClick} className={classes} style={style}>
+      <button type="button" onClick={onClick} className={classes} style={style} data-card-key={key}>
         {content}
       </button>
     );
   }
   return (
-    <div className={classes} style={style}>
+    <div className={classes} style={style} data-card-key={key} onPointerDown={startDrag}>
+      {customizing && (
+        <span
+          data-card-grip
+          className="absolute left-1/2 top-0 z-10 -translate-x-1/2 cursor-grab touch-none px-2 py-0.5 text-muted-foreground"
+          aria-hidden
+          title="Drag to move"
+        >
+          <GripVertical className="h-3.5 w-3.5 rotate-90" />
+        </span>
+      )}
       {controls}
       {content}
     </div>

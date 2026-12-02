@@ -22,6 +22,8 @@ import {
 import {
   EMPTY_LAYOUT,
   parseLayout,
+  resetPageOrder,
+  setSectionOrder,
   toggleBand,
   toggleCard,
   toggleIntegration,
@@ -37,6 +39,10 @@ type Ctx = {
   hideCard: (page: string, label: string, scope: "page" | "everywhere") => void;
   hideBand: (page: string, title: string) => void;
   hideIntegration: (integration: string) => void;
+  /** Saves one section's cards in this order (card keys). */
+  reorderSection: (page: string, keys: string[]) => void;
+  /** Back to the page's built-in card order. */
+  resetOrder: (page: string) => void;
   /** Connected integrations by id (plus "payments" if any processor is). */
   connected: ReadonlySet<string>;
 };
@@ -133,6 +139,8 @@ export function CardLayoutProvider({ children }: { children: React.ReactNode }) 
     hideCard: (page, label, scope) => apply(toggleCard(layout, page, label, scope)),
     hideBand: (page, title) => apply(toggleBand(layout, page, title)),
     hideIntegration: (integration) => apply(toggleIntegration(layout, integration)),
+    reorderSection: (page, keys) => apply(setSectionOrder(layout, page, keys)),
+    resetOrder: (page) => apply(resetPageOrder(layout, page)),
     connected,
   };
   return <CardLayoutCtx.Provider value={value}>{children}</CardLayoutCtx.Provider>;
