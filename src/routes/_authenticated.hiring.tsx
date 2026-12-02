@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
-import { mockLoomGrade, withMockDelay } from "@/lib/dev-mock-data";
 import { TopBar } from "@/components/app-sidebar";
 import { StatCard } from "@/components/stat-card";
 import { useState, useMemo, useRef } from "react";
@@ -51,12 +50,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  gradeLoomFn,
-  recommendStageFromScore,
-  HIRING_REGIONS,
-  scoreApplicant,
-} from "@/lib/hiring.functions";
+import { HIRING_REGIONS, getHiringFormTokenFn } from "@/lib/hiring.functions";
+import { answerOf, answersTo, questionsOf } from "@/lib/hiring-form";
+import { useRole } from "@/hooks/use-role";
 import { KanbanBoard } from "@/components/kanban-board";
 import { CHIP_TONE_CLASSES, type ChipTone } from "@/components/ui/badge";
 import { BentoGrid, BentoCell } from "@/components/bento-grid";
@@ -66,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/hiring")({ component: Hiri
 
 const STAGES = [
   { key: "applied", label: "Applied", tone: "default" },
-  { key: "needs_grading", label: "Needs Grading", tone: "warning" },
+  { key: "needs_grading", label: "To review", tone: "warning" },
   { key: "interview_worthy", label: "Interview Worthy", tone: "info" },
   { key: "trial_call", label: "Trial Call", tone: "info" },
   { key: "offer_sent", label: "Offer Sent", tone: "warning" },
@@ -163,7 +159,6 @@ const HIRING_SORTS = [
   { key: "applied_asc", label: "Applied (oldest)" },
   { key: "name_asc", label: "Name (A–Z)" },
   { key: "years_exp_desc", label: "Years experience (high–low)" },
-  { key: "ai_score_desc", label: "AI score (high–low)" },
   { key: "stated_cash_desc", label: "Stated recent cash (high–low)" },
 ] as const;
 type HiringSortKey = (typeof HIRING_SORTS)[number]["key"];
@@ -178,8 +173,6 @@ function sortApplicants(list: Applicant[], key: HiringSortKey): Applicant[] {
       return sorted.sort((a, b) => a.full_name.localeCompare(b.full_name));
     case "years_exp_desc":
       return sorted.sort((a, b) => (b.years_experience ?? -1) - (a.years_experience ?? -1));
-    case "ai_score_desc":
-      return sorted.sort((a, b) => (b.ai_score ?? -1) - (a.ai_score ?? -1));
     case "stated_cash_desc":
       return sorted.sort(
         (a, b) =>
@@ -215,42 +208,8 @@ type Applicant = {
   portfolio_url?: string | null;
   audio_url?: string | null;
   resume_url?: string | null;
+  responses?: Record<string, unknown> | null;
 };
-
-type Flag = { label: string; positive: boolean };
-
-/** AI evaluation drawer's green/red flags — derived from real structured fields
- * already on the applicant record (score, stated cash, experience, role match),
- * never parsed out of free-text reasoning (whose separator differs between the
- * heuristic scorer's " · " and the LLM grader's pipe-separated prose) and never
- * a new AI call shape — same discipline as everywhere else this app grounds an
- * AI-adjacent claim in a real computed number. */
-function deriveFlags(a: Applicant): Flag[] {
-  const flags: Flag[] = [];
-  const score = Number(a.ai_score ?? 0);
-  if (score > 0) {
-    if (score >= 7) {
-      flags.push({ label: `Strong transcript score (${score.toFixed(1)}/10)`, positive: true });
-    } else if (score < 5) {
-      flags.push({ label: `Weak transcript score (${score.toFixed(1)}/10)`, positive: false });
-    }
-  }
-  if (a.ai_stated_role && a.ai_stated_role !== a.role_applied) {
-    flags.push({
-      label: `AI heard "${a.ai_stated_role}" on video, applied as ${a.role_applied}`,
-      positive: false,
-    });
-  } else if (a.ai_stated_role) {
-    flags.push({ label: "Stated role matches application", positive: true });
-  }
-  if ((a.years_experience ?? 0) >= 3) {
-    flags.push({ label: `${a.years_experience}y experience`, positive: true });
-  }
-  if (a.historical_cash_collected_cents || a.recent_monthly_cash_collected_cents) {
-    flags.push({ label: "Has a stated cash-collected track record", positive: true });
-  }
-  return flags;
-}
 
 function Hiring() {
   const { data: org } = useCurrentOrg();
@@ -259,7 +218,9 @@ function Hiring() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Applicant | null>(null);
-  const [aiEvalApplicant, setAiEvalApplicant] = useState<Applicant | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [answerFilters, setAnswerFilters] = useState<{ q: string; v: string }[]>([]);
+  const { canManage } = useRole();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<(typeof ROLES)[number]>("closer");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -270,8 +231,13 @@ function Hiring() {
   const [customTo, setCustomTo] = useState(todayIso);
   const [sortKey, setSortKey] = useState<HiringSortKey>("applied_desc");
   const activeRange = hiringRangeToDates(rangePreset, customFrom, customTo);
-  const hasActiveFilters = regionFilter.size > 0 || rangePreset !== "all" || query.trim() !== "";
+  const hasActiveFilters =
+    regionFilter.size > 0 ||
+    rangePreset !== "all" ||
+    query.trim() !== "" ||
+    answerFilters.length > 0;
   const clearFilters = () => {
+    setAnswerFilters([]);
     setRegionFilter(new Set());
     setRangePreset("all");
     setQuery("");
@@ -279,7 +245,9 @@ function Hiring() {
 
   // devBypass has no real session, so reads succeed empty under RLS and writes
   // 401 — same rationale as team-calendar.tsx's mockCals/mockBlocks.
-  const [mockApplicants, setMockApplicants] = useState<Applicant[]>([]);
+  const [mockApplicants, setMockApplicants] = useState<Applicant[]>(() =>
+    devBypass ? sampleApplicants() : [],
+  );
 
   const { data: applicantsQuery } = useQuery({
     queryKey: ["hiring", orgId],
@@ -300,12 +268,18 @@ function Hiring() {
     const q = query.trim().toLowerCase();
     const matched = (applicants ?? []).filter((a) => {
       if (q) {
-        const hit = [a.full_name, a.email, a.niche, a.source, a.notes].some((v) =>
-          (v ?? "").toLowerCase().includes(q),
-        );
+        const hit = [
+          a.full_name,
+          a.email,
+          a.niche,
+          a.source,
+          a.notes,
+          ...Object.values(a.responses ?? {}).map((v) => String(v ?? "")),
+        ].some((v) => (v ?? "").toLowerCase().includes(q));
         if (!hit) return false;
       }
       if (regionFilter.size > 0 && !(a.region && regionFilter.has(a.region))) return false;
+      if (answerFilters.some((f) => answerOf(a, f.q) !== f.v)) return false;
       if (activeRange) {
         const appliedDate = a.applied_at.slice(0, 10);
         if (appliedDate < activeRange.from || appliedDate > activeRange.to) return false;
@@ -313,7 +287,7 @@ function Hiring() {
       return true;
     });
     return sortApplicants(matched, sortKey);
-  }, [applicants, query, regionFilter, activeRange, sortKey]);
+  }, [applicants, query, regionFilter, activeRange, sortKey, answerFilters]);
 
   const byStageFor = (role: string) => {
     const m = new Map<Stage, Applicant[]>();
@@ -341,19 +315,14 @@ function Hiring() {
         portfolio_url: String(f.get("portfolio_url") || "") || null,
         audio_url: String(f.get("audio_url") || "") || null,
       };
-      const { score, reasoning } = scoreApplicant(draft);
-      // Heuristic score only ever suggests a stage (ai_recommended_stage) — the
-      // real `stage` a new applicant lands in is always the neutral "applied"
-      // until a human applies the recommendation, same rule as the video-grading path.
-      const recommendedStage = recommendStageFromScore(score);
       const resumeFile = f.get("resume") as File | null;
       if (devBypass) {
         const row: Applicant = {
           id: crypto.randomUUID(),
           ...draft,
-          ai_score: score,
-          ai_reasoning: reasoning,
-          ai_recommended_stage: recommendedStage,
+          ai_score: null,
+          ai_reasoning: null,
+          ai_recommended_stage: null,
           stage: "applied",
           last_shown_at: null,
           applied_at: new Date().toISOString(),
@@ -381,15 +350,12 @@ function Hiring() {
         org_id: orgId!,
         ...draft,
         resume_url,
-        ai_score: score,
-        ai_reasoning: reasoning,
-        ai_recommended_stage: recommendedStage,
         stage: "applied",
       });
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Applicant added · auto-scored");
+      toast.success("Applicant added");
       if (!devBypass) qc.invalidateQueries({ queryKey: ["hiring"] });
       setOpen(false);
     },
@@ -402,7 +368,10 @@ function Hiring() {
         setMockApplicants((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
         return;
       }
-      const { error } = await supabase.from("hiring_applicants").update(patch).eq("id", id);
+      const { error } = await supabase
+        .from("hiring_applicants")
+        .update(patch as never)
+        .eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -467,15 +436,15 @@ function Hiring() {
   const interviewWorthy =
     applicants?.filter((a) => a.stage === "interview_worthy" || a.stage === "trial_call").length ??
     0;
-  const avgScore = applicants?.length
-    ? applicants.reduce((s, a) => s + Number(a.ai_score ?? 0), 0) / applicants.length
-    : 0;
+  const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const lastWeek = applicants?.filter((a) => a.applied_at >= weekAgo).length ?? 0;
+  const questions = useMemo(() => questionsOf(applicants ?? []), [applicants]);
 
   return (
     <>
       <TopBar
         title="Sales Team Hiring"
-        subtitle="Applicant pipeline · AI-scored · drag to move stages"
+        subtitle="Applicant pipeline · filter by form answers · drag to move stages"
       />
       <div className="p-6 space-y-5">
         {/* Sticky on scroll — the Kanban board below can run long, so the
@@ -492,13 +461,7 @@ function Hiring() {
             />
             <StatCard label="Interview / Trial" value={interviewWorthy} spectrum="mid" />
             <StatCard label="Hired" value={hired} spectrum="hot" />
-            {/* Avg score vs a quality bar is a genuine threshold/state signal — success/warning is correct here, not a spectrum miscolor. */}
-            <StatCard
-              label="Avg AI score"
-              value={avgScore.toFixed(1)}
-              icon={<Star className="h-4 w-4" />}
-              accent={avgScore >= 7 ? "success" : "warning"}
-            />
+            <StatCard label="Applied in the last 7 days" value={lastWeek} spectrum="cold" />
           </div>
         </div>
 
@@ -533,7 +496,13 @@ function Hiring() {
               </Select>
             </div>
           )}
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            {canManage && (
+              <Button size="sm" variant="outline" onClick={() => setConnectOpen(true)}>
+                <Link2 className="h-4 w-4" />
+                Connect a form
+              </Button>
+            )}
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
                 <Button size="sm">
@@ -630,6 +599,14 @@ function Hiring() {
             )}
           </div>
 
+          {questions.length > 0 && (
+            <AnswerFilter
+              questions={questions}
+              applicants={applicants ?? []}
+              onAdd={(f) => setAnswerFilters((prev) => [...prev.filter((x) => x.q !== f.q), f])}
+            />
+          )}
+
           <div className="ml-auto flex items-center gap-1.5">
             <span className="text-3xs font-semibold uppercase tracking-wide text-muted-foreground">
               Sort
@@ -674,6 +651,23 @@ function Hiring() {
             {query.trim() && <> · Search: "{query.trim()}"</>}
           </div>
         )}
+        {answerFilters.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {answerFilters.map((f) => (
+              <button
+                key={f.q}
+                type="button"
+                onClick={() => setAnswerFilters((prev) => prev.filter((x) => x.q !== f.q))}
+                className="flex max-w-full items-center gap-1 rounded-full border border-primary/50 bg-primary/10 px-2.5 py-0.5 text-2xs"
+                title="Remove this filter"
+              >
+                <span className="truncate text-muted-foreground">{f.q}:</span>
+                <span className="truncate font-medium">{f.v}</span>
+                <XCircle className="h-3 w-3 shrink-0" />
+              </button>
+            ))}
+          </div>
+        )}
 
         <Tabs
           value={tab}
@@ -700,14 +694,10 @@ function Hiring() {
           </TabsList>
           {ROLE_TABS.map((t) => {
             const roleApplicants = filtered.filter((a) => a.role_applied === t.key);
-            const roleAvg = roleApplicants.length
-              ? roleApplicants.reduce((s, a) => s + Number(a.ai_score ?? 0), 0) /
-                roleApplicants.length
-              : 0;
             const roleHired = roleApplicants.filter((a) => a.stage === "hired").length;
             return (
               <TabsContent key={t.key} value={t.key} className="space-y-3">
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <StatCard
                     label={`${t.label}s in pipeline`}
                     value={roleApplicants.length}
@@ -715,12 +705,6 @@ function Hiring() {
                     spectrum="cold"
                   />
                   <StatCard label="Hired" value={roleHired} spectrum="hot" />
-                  <StatCard
-                    label="Avg transcript-quality score"
-                    value={roleAvg.toFixed(1)}
-                    icon={<Star className="h-4 w-4" />}
-                    accent={roleAvg >= 7 ? "success" : "warning"}
-                  />
                 </div>
                 <KanbanBoard
                   layout="scroll"
@@ -734,19 +718,6 @@ function Hiring() {
                   }
                   renderCard={(a) => {
                     const sel = selectedIds.has(a.id);
-                    // Derived from the same recommendStageFromScore() breakpoints the
-                    // server uses for ai_recommended_stage, so the chip color and the
-                    // recommended stage can never disagree with each other again.
-                    const scoreRec = recommendStageFromScore(Number(a.ai_score ?? 0));
-                    const scoreTone: ChipTone =
-                      scoreRec === "trial_call"
-                        ? "success"
-                        : scoreRec === "interview_worthy"
-                          ? "info"
-                          : scoreRec === "needs_grading"
-                            ? "warning"
-                            : "default";
-                    const roleMismatch = a.ai_stated_role && a.ai_stated_role !== a.role_applied;
                     return (
                       <div className={sel ? "-m-2 rounded-md border border-primary p-2" : ""}>
                         <div className="flex items-start justify-between gap-2">
@@ -771,13 +742,6 @@ function Hiring() {
                               </div>
                             </button>
                           </div>
-                          <button
-                            onClick={() => setAiEvalApplicant(a)}
-                            title="Open AI evaluation"
-                            className={`text-2xs font-sans tabular-nums font-semibold rounded px-1.5 py-0.5 ${CHIP_TONE_CLASSES[scoreTone]}`}
-                          >
-                            {a.ai_score?.toFixed(1) ?? "—"}
-                          </button>
                         </div>
                         {(a.recent_monthly_cash_collected_cents ||
                           a.historical_cash_collected_cents) && (
@@ -795,49 +759,13 @@ function Hiring() {
                               : ""}
                           </div>
                         )}
-                        {roleMismatch && (
-                          <div className="mt-1 flex items-center gap-1 text-3xs text-[color:var(--color-warning)]">
-                            <AlertTriangle className="h-3 w-3" /> AI heard "{a.ai_stated_role}" on
-                            video
-                          </div>
-                        )}
-                        {/* Louder suggest-and-confirm (per plan's correction: no auto-advance,
-                            just fewer clicks to act on the existing recommendation) — this used
-                            to only surface inside the edit dialog; now it's visible on the card
-                            itself, right where a recruiter is already scanning the board. */}
-                        {a.ai_recommended_stage && a.ai_recommended_stage !== a.stage && (
-                          <div className="mt-1.5 flex items-center justify-between gap-1.5 rounded-md bg-primary/10 px-1.5 py-1 text-3xs">
-                            <span className="truncate text-primary">
-                              AI suggests:{" "}
-                              {STAGES.find((s) => s.key === a.ai_recommended_stage)?.label ??
-                                a.ai_recommended_stage}{" "}
-                              →
-                            </span>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-5 shrink-0 px-1.5 text-4xs"
-                              onClick={() =>
-                                update.mutate({
-                                  id: a.id,
-                                  patch: {
-                                    stage: a.ai_recommended_stage as string,
-                                    last_shown_at: new Date().toISOString(),
-                                  },
-                                })
-                              }
-                            >
-                              Apply
-                            </Button>
-                          </div>
-                        )}
                         <div className="mt-1.5 flex items-center gap-2 text-3xs text-muted-foreground">
                           {a.loom_url && (
                             <button
                               onClick={() => window.open(a.loom_url!, "_blank", "noreferrer")}
                               className="flex items-center gap-1 hover:text-foreground"
                             >
-                              <PlayCircle className="h-3 w-3" /> Listen
+                              <PlayCircle className="h-3 w-3" /> Watch Loom
                             </button>
                           )}
                           <button
@@ -947,24 +875,6 @@ function Hiring() {
                   </div>
                 )}
 
-                {/* AI evaluation (score/flags/reasoning/summary/video-grading) moved into
-                    its own drawer — decluttering this dialog down to identity + pipeline
-                    controls, same content just better organized, no new AI call shape. */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full justify-between"
-                  onClick={() => setAiEvalApplicant(editing)}
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5" /> AI evaluation
-                  </span>
-                  <span className="font-sans tabular-nums text-2xs">
-                    {editing.ai_score?.toFixed(1) ?? "—"}/10 →
-                  </span>
-                </Button>
-
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label className="text-xs">Role applied for</Label>
@@ -986,24 +896,6 @@ function Hiring() {
                         ))}
                       </SelectContent>
                     </Select>
-                    {editing.ai_stated_role && editing.ai_stated_role !== editing.role_applied && (
-                      <div className="flex items-center gap-1.5 text-3xs text-[color:var(--color-warning)]">
-                        <AlertTriangle className="h-3 w-3" /> AI heard "{editing.ai_stated_role}" on
-                        video
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-5 text-4xs px-1.5"
-                          onClick={() => {
-                            const r = editing.ai_stated_role as string;
-                            update.mutate({ id: editing.id, patch: { role_applied: r } });
-                            setEditing({ ...editing, role_applied: r });
-                          }}
-                        >
-                          Use this
-                        </Button>
-                      </div>
-                    )}
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs">Stage</Label>
@@ -1053,6 +945,7 @@ function Hiring() {
                     </SelectContent>
                   </Select>
                 </div>
+                <FormAnswers applicant={editing} />
                 <div className="space-y-1.5">
                   <Label className="text-xs">Recruiter notes</Label>
                   <Textarea
@@ -1077,155 +970,9 @@ function Hiring() {
           </DialogContent>
         </Dialog>
 
-        <AiEvaluationDrawer
-          applicant={aiEvalApplicant}
-          devBypass={devBypass}
-          onOpenChange={(o) => {
-            if (!o) setAiEvalApplicant(null);
-          }}
-          onApply={(a) => {
-            const stage = a.ai_recommended_stage as string;
-            update.mutate({ id: a.id, patch: { stage, last_shown_at: new Date().toISOString() } });
-            setAiEvalApplicant({ ...a, stage, last_shown_at: new Date().toISOString() });
-            if (editing?.id === a.id)
-              setEditing({ ...editing, stage, last_shown_at: new Date().toISOString() });
-          }}
-          onGraded={(a, r, loomUrl, transcript) => {
-            const patch: Partial<Applicant> = {
-              ai_score: r.score,
-              ai_reasoning: r.reasoning,
-              ai_recommended_stage: r.recommendedStage,
-              ai_transcript_summary: r.summary,
-              ai_stated_role: r.stated_role,
-              loom_url: loomUrl || a.loom_url,
-              loom_transcript: transcript || a.loom_transcript,
-              last_shown_at: new Date().toISOString(),
-            };
-            if (devBypass)
-              setMockApplicants((prev) =>
-                prev.map((x) => (x.id === a.id ? { ...x, ...patch } : x)),
-              );
-            else qc.invalidateQueries({ queryKey: ["hiring"] });
-            setAiEvalApplicant((prev) => (prev ? { ...prev, ...patch } : prev));
-            if (editing?.id === a.id) setEditing((prev) => (prev ? { ...prev, ...patch } : prev));
-          }}
-        />
+        <ConnectFormSheet open={connectOpen} onOpenChange={setConnectOpen} orgId={orgId} />
       </div>
     </>
-  );
-}
-
-/** AI evaluation drawer — score breakdown, transcript summary, and real
- * green/red flags (deriveFlags, above), plus the video-grading form
- * (LoomGrader) that produces them. Surfaces `gradeApplicantFromTranscript`'s
- * existing structured output; no new AI call shape. Auto-advance is still not
- * built (see the plan's own correction) — Apply here is the same one-click
- * suggest-and-confirm action as everywhere else in this file, never automatic. */
-function AiEvaluationDrawer({
-  applicant,
-  devBypass,
-  onOpenChange,
-  onApply,
-  onGraded,
-}: {
-  applicant: Applicant | null;
-  devBypass: boolean;
-  onOpenChange: (open: boolean) => void;
-  onApply: (a: Applicant) => void;
-  onGraded: (a: Applicant, r: GradeResult, loomUrl: string, transcript: string) => void;
-}) {
-  const flags = applicant ? deriveFlags(applicant) : [];
-  return (
-    <Sheet open={!!applicant} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4" /> AI evaluation · {applicant?.full_name}
-          </SheetTitle>
-        </SheetHeader>
-        {applicant && (
-          <div className="mt-4 space-y-4">
-            <div className="flex items-center justify-between rounded-md border border-border bg-muted/20 p-3">
-              <div className="text-3xs uppercase tracking-wider text-muted-foreground">
-                Transcript quality
-              </div>
-              <div className="font-sans tabular-nums text-2xl font-bold">
-                {applicant.ai_score?.toFixed(1) ?? "—"}
-                <span className="text-sm text-muted-foreground">/10</span>
-              </div>
-            </div>
-
-            {flags.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-3xs uppercase tracking-wider text-muted-foreground">Flags</div>
-                {flags.map((f, i) => (
-                  <div
-                    key={i}
-                    className={cn(
-                      "flex items-center gap-1.5 text-xs",
-                      f.positive ? "text-[color:var(--color-success)]" : "text-destructive",
-                    )}
-                  >
-                    {f.positive ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <XCircle className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    {f.label}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <div className="text-3xs uppercase tracking-wider text-muted-foreground">
-                Reasoning
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {applicant.ai_reasoning ?? "No reasoning yet — grade the video below."}
-              </div>
-            </div>
-
-            {applicant.ai_transcript_summary && (
-              <div className="space-y-1.5">
-                <div className="text-3xs uppercase tracking-wider text-muted-foreground">
-                  Transcript summary
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {applicant.ai_transcript_summary}
-                </p>
-              </div>
-            )}
-
-            {applicant.ai_recommended_stage && (
-              <div className="flex items-center gap-2 rounded-md bg-primary/10 p-2.5 text-2xs">
-                <span className="text-muted-foreground">AI recommends</span>
-                <span className="rounded bg-primary/15 px-1.5 py-0.5 font-semibold uppercase tracking-wider text-primary">
-                  {STAGES.find((s) => s.key === applicant.ai_recommended_stage)?.label ??
-                    applicant.ai_recommended_stage}
-                </span>
-                {applicant.stage !== applicant.ai_recommended_stage && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="ml-auto h-6 text-3xs"
-                    onClick={() => onApply(applicant)}
-                  >
-                    Apply
-                  </Button>
-                )}
-              </div>
-            )}
-
-            <LoomGrader
-              applicant={applicant}
-              devBypass={devBypass}
-              onGraded={(r, loomUrl, transcript) => onGraded(applicant, r, loomUrl, transcript)}
-            />
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
   );
 }
 
@@ -1383,95 +1130,271 @@ function ResumeDropzone() {
   );
 }
 
-type GradeResult = {
-  score: number;
-  recommendedStage: string;
-  summary: string;
-  reasoning: string;
-  stated_role: string | null;
-};
-
-/** AI watches the video application by reading its transcript and grades it — a
- * RECOMMENDATION only (see hiring.server.ts). It never moves the applicant's
- * real stage; the parent surfaces an "Apply" button for that. */
-function LoomGrader({
-  applicant,
-  devBypass,
-  onGraded,
+/** Pick a question from the form, then one of the answers people gave. */
+function AnswerFilter({
+  questions,
+  applicants,
+  onAdd,
 }: {
-  applicant: Applicant;
-  devBypass: boolean;
-  onGraded: (result: GradeResult, loomUrl: string, transcript: string) => void;
+  questions: string[];
+  applicants: Applicant[];
+  onAdd: (f: { q: string; v: string }) => void;
 }) {
-  const grade = useServerFn(gradeLoomFn);
-  const [url, setUrl] = useState(applicant.loom_url ?? "");
-  const [transcript, setTranscript] = useState(applicant.loom_transcript ?? "");
-
-  const m = useMutation({
-    mutationFn: async (): Promise<GradeResult> => {
-      if (devBypass) return withMockDelay(mockLoomGrade());
-      return grade({
-        data: {
-          applicant_id: applicant.id,
-          loom_url: url.trim() || null,
-          transcript: transcript.trim() || null,
-        },
-      });
-    },
-    onSuccess: (r) => {
-      toast.success(
-        `Graded ${r.score}/10 — recommends ${r.recommendedStage.replace("_", " ")}. Apply it below to move the applicant.`,
-      );
-      onGraded(r, url.trim(), transcript.trim());
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
+  const [q, setQ] = useState("");
+  const answers = useMemo(() => (q ? answersTo(applicants, q).slice(0, 50) : []), [q, applicants]);
   return (
-    <div className="rounded-md border border-border p-3 space-y-2">
-      <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-muted-foreground">
-        <Video className="h-3.5 w-3.5" /> Video application
-      </div>
-      <Input
-        placeholder="https://www.loom.com/share/…"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-      />
-      <Textarea
-        rows={4}
-        placeholder="Paste the Loom transcript here (Loom → … → Copy transcript). If left blank we'll try to read it from the share link."
-        value={transcript}
-        onChange={(e) => setTranscript(e.target.value)}
-      />
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          disabled={m.isPending || (!url.trim() && !transcript.trim())}
-          onClick={() => m.mutate()}
+    <div className="flex items-center gap-1.5">
+      <span className="text-3xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Answer
+      </span>
+      <Select value={q} onValueChange={setQ}>
+        <SelectTrigger className="h-7 w-52 text-xs" aria-label="Question to filter on">
+          <SelectValue placeholder="Pick a question…" />
+        </SelectTrigger>
+        <SelectContent className="max-w-[420px]">
+          {questions.map((x) => (
+            <SelectItem key={x} value={x}>
+              <span className="line-clamp-1">{x}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {q && (
+        <Select
+          value=""
+          onValueChange={(v) => {
+            onAdd({ q, v });
+            setQ("");
+          }}
         >
-          {m.isPending ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-              Watching…
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-              Grade & route from video
-            </>
-          )}
-        </Button>
-        {url.trim() && (
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-2xs text-muted-foreground hover:text-foreground"
-          >
-            Open Loom
-          </a>
-        )}
-      </div>
+          <SelectTrigger className="h-7 w-44 text-xs" aria-label="Answer to keep">
+            <SelectValue placeholder="…equals" />
+          </SelectTrigger>
+          <SelectContent className="max-w-[420px]">
+            {answers.map((v) => (
+              <SelectItem key={v} value={v}>
+                <span className="line-clamp-1">{v}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
     </div>
   );
+}
+
+/** Every answer from the applicant's form, question by question. */
+function FormAnswers({ applicant }: { applicant: Applicant }) {
+  const entries = Object.entries(applicant.responses ?? {}).filter(
+    ([q, v]) => !q.startsWith("_") && v != null && String(v).trim(),
+  );
+  if (!entries.length) return null;
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs">Form answers</Label>
+      <dl className="divide-y divide-border rounded-md border border-border text-xs">
+        {entries.map(([q, v]) => (
+          <div key={q} className="space-y-0.5 px-3 py-2">
+            <dt className="text-muted-foreground">{q}</dt>
+            <dd className="whitespace-pre-wrap break-words">
+              {Array.isArray(v) ? v.join(", ") : String(v)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+const appsScript = (
+  url: string,
+) => `// Ascend OS — send each Google Form response to the Hiring pipeline.
+// In the form: ⋮ menu → Apps Script. Paste this, save, then run
+// "install" once and allow the permissions it asks for.
+const ENDPOINT = "${url}";
+
+function onFormSubmit(e) {
+  const responses = {};
+  e.response.getItemResponses().forEach(function (r) {
+    responses[r.getItem().getTitle()] = r.getResponse();
+  });
+  const email = e.response.getRespondentEmail();
+  if (email) responses["Email"] = email;
+  UrlFetchApp.fetch(ENDPOINT, {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({
+      source: "google_form",
+      submission_id: e.response.getId(),
+      responses: responses,
+    }),
+    muteHttpExceptions: true,
+  });
+}
+
+function install() {
+  ScriptApp.newTrigger("onFormSubmit").forForm(FormApp.getActiveForm()).onFormSubmit().create();
+}
+`;
+
+function ConnectFormSheet({
+  open,
+  onOpenChange,
+  orgId,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  orgId: string | undefined;
+}) {
+  const { devBypass } = useAuth();
+  const getToken = useServerFn(getHiringFormTokenFn);
+  const qc = useQueryClient();
+  const token = useQuery({
+    queryKey: ["hiring-form-token", orgId, devBypass],
+    enabled: open && (devBypass || !!orgId),
+    queryFn: async () =>
+      devBypass ? { token: "0".repeat(48) } : getToken({ data: { orgId: orgId! } }),
+  });
+  const rotate = useMutation({
+    mutationFn: () => getToken({ data: { orgId: orgId!, rotate: true } }),
+    onSuccess: (r) => {
+      qc.setQueryData(["hiring-form-token", orgId, devBypass], r);
+      toast.success("New link made — update it in your form. The old one no longer works.");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't make a new link"),
+  });
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const url = token.data ? `${origin}/api/public/hiring-form?token=${token.data.token}` : "";
+  const copy = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${what} copied`);
+    } catch {
+      toast.error("Couldn't copy — select it and copy by hand.");
+    }
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle>Connect a hiring form</SheetTitle>
+        </SheetHeader>
+        <div className="mt-4 space-y-6 text-sm">
+          <p className="text-muted-foreground">
+            Each submission becomes an applicant in “Applied”, with every answer saved under its
+            question so you can filter on it. Name, email, phone, role (closer / setter / dialer)
+            and a Loom link are picked up from questions that ask for them.
+          </p>
+          {token.isError ? (
+            <p className="text-destructive">
+              {token.error instanceof Error ? token.error.message : "Couldn't load the link."}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <Label className="text-xs">Your form's private link</Label>
+              <div className="flex gap-2">
+                <Input readOnly value={url} className="font-mono text-2xs" />
+                <Button variant="outline" onClick={() => copy(url, "Link")} disabled={!url}>
+                  Copy
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Anyone with this link can add applicants, so keep it inside your form settings.{" "}
+                <button
+                  type="button"
+                  className="underline hover:text-foreground"
+                  disabled={rotate.isPending || devBypass}
+                  onClick={() => {
+                    if (confirm("Make a new link? The current one stops working.")) rotate.mutate();
+                  }}
+                >
+                  Make a new link
+                </button>
+              </p>
+            </div>
+          )}
+
+          <Tabs defaultValue="typeform">
+            <TabsList>
+              <TabsTrigger value="typeform">Typeform</TabsTrigger>
+              <TabsTrigger value="google">Google Forms</TabsTrigger>
+            </TabsList>
+            <TabsContent value="typeform" className="space-y-2 pt-2">
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+                <li>Open the hiring form in Typeform → Connect → Webhooks.</li>
+                <li>Add a webhook and paste the link above as the endpoint.</li>
+                <li>Turn the webhook on, then send a test submission.</li>
+              </ol>
+              <p className="text-xs text-muted-foreground">
+                Typeform resends a submission if it doesn't hear back; duplicates are ignored.
+              </p>
+            </TabsContent>
+            <TabsContent value="google" className="space-y-2 pt-2">
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+                <li>Open the form in edit mode → ⋮ menu → Apps Script.</li>
+                <li>Replace what's there with the script below and save.</li>
+                <li>
+                  Pick <code>install</code> in the function menu and press Run once; allow the
+                  permissions.
+                </li>
+                <li>Submit a test response.</li>
+              </ol>
+              <div className="relative">
+                <pre className="max-h-64 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-3xs leading-relaxed">
+                  {appsScript(url || "<your private link>")}
+                </pre>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="absolute right-2 top-2 h-7"
+                  disabled={!url}
+                  onClick={() => copy(appsScript(url), "Script")}
+                >
+                  Copy script
+                </Button>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** Dev preview only: applicants as a connected form would deliver them. */
+function sampleApplicants(): Applicant[] {
+  const rows: [string, string, string, string, string, string][] = [
+    ["Maya Chen", "closer", "Europe", "4 years", "Full-time", "Yes — $40k/mo last quarter"],
+    ["Leo Park", "setter", "North America", "1 year", "Part-time", "No"],
+    ["Ana Ruiz", "closer", "Latin America", "6 years", "Full-time", "Yes — $65k/mo"],
+    ["Sam Okafor", "dialer", "Africa", "2 years", "Full-time", "No"],
+    ["Priya Nair", "closer", "Asia", "3 years", "Part-time", "Yes — $22k/mo"],
+  ];
+  return rows.map(([name, role, region, yrs, hours, closed], i) => ({
+    id: `sample-${i}`,
+    full_name: name,
+    email: `${name.split(" ")[0].toLowerCase()}@example.com`,
+    phone: null,
+    role_applied: role,
+    stage: i === 2 ? "interview_worthy" : "applied",
+    ai_score: null,
+    ai_reasoning: null,
+    source: "google_form",
+    years_experience: parseInt(yrs),
+    niche: null,
+    notes: null,
+    region,
+    last_shown_at: null,
+    applied_at: new Date(Date.now() - i * 2 * 86400e3).toISOString(),
+    loom_url: i % 2 ? null : "https://www.loom.com/share/example",
+    responses: {
+      "Full name": name,
+      "Which role are you applying for?": role.charAt(0).toUpperCase() + role.slice(1),
+      "Years of sales experience": yrs,
+      "Full-time or part-time?": hours,
+      "Have you closed high-ticket offers before?": closed,
+      "Where are you based?": region,
+    },
+  }));
 }

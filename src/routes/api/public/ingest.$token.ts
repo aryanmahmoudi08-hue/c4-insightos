@@ -483,9 +483,6 @@ export const Route = createFileRoute("/api/public/ingest/$token")({
             });
           } else if (event_type === "hiring_application") {
             const v = hiringApplicationSchema.parse(data);
-            const { scoreApplicant, recommendStageFromScore } =
-              await import("@/lib/hiring.functions");
-            const { score, reasoning } = scoreApplicant(v);
             const { error } = await supabaseAdmin.from("hiring_applicants").insert({
               org_id: orgId,
               full_name: v.full_name,
@@ -500,12 +497,7 @@ export const Route = createFileRoute("/api/public/ingest/$token")({
               portfolio_url: v.portfolio_url ?? null,
               audio_url: v.audio_url ?? null,
               responses: (v.responses ?? {}) as never,
-              ai_score: score,
-              ai_reasoning: reasoning,
-              // Recommendation only. Every applicant lands in "applied" and
-              // moves only when a human drags them — the same rule the Hiring
-              // page's own create path and the Loom grader both follow.
-              ai_recommended_stage: recommendStageFromScore(score),
+              // Lands in "applied"; only a person moves an applicant.
               stage: "applied",
             } as never);
             if (error) throw error;

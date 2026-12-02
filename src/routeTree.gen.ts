@@ -35,6 +35,7 @@ import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated.h
 import { Route as AuthenticatedInboundDialerRouteImport } from './routes/_authenticated.inbound-dialer'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated.integrations'
 import { Route as AuthenticatedLeadsRouteImport } from './routes/_authenticated.leads'
+import { Route as AuthenticatedLinksRouteImport } from './routes/_authenticated.links'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated.onboarding'
 import { Route as AuthenticatedPaymentsRouteImport } from './routes/_authenticated.payments'
 import { Route as AuthenticatedPermissionsRouteImport } from './routes/_authenticated.permissions'
@@ -52,6 +53,7 @@ import { Route as PcvTokenRouteImport } from './routes/pcv.$token'
 import { Route as ApiPublicCalendlyRouteImport } from './routes/api/public/calendly'
 import { Route as ApiPublicCloseRouteImport } from './routes/api/public/close'
 import { Route as ApiPublicFanbasisRouteImport } from './routes/api/public/fanbasis'
+import { Route as ApiPublicHiringFormRouteImport } from './routes/api/public/hiring-form'
 import { Route as ApiPublicPaypalRouteImport } from './routes/api/public/paypal'
 import { Route as ApiPublicSchedulerTickRouteImport } from './routes/api/public/scheduler-tick'
 import { Route as ApiPublicStripeRouteImport } from './routes/api/public/stripe'
@@ -202,6 +204,11 @@ const AuthenticatedLeadsRoute = AuthenticatedLeadsRouteImport.update({
   path: '/leads',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedLinksRoute = AuthenticatedLinksRouteImport.update({
+  id: '/links',
+  path: '/links',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
@@ -289,6 +296,11 @@ const ApiPublicCloseRoute = ApiPublicCloseRouteImport.update({
 const ApiPublicFanbasisRoute = ApiPublicFanbasisRouteImport.update({
   id: '/api/public/fanbasis',
   path: '/api/public/fanbasis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicHiringFormRoute = ApiPublicHiringFormRouteImport.update({
+  id: '/api/public/hiring-form',
+  path: '/api/public/hiring-form',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicPaypalRoute = ApiPublicPaypalRouteImport.update({
@@ -397,6 +409,7 @@ export interface FileRoutesByFullPath {
   '/inbound-dialer': typeof AuthenticatedInboundDialerRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/leads': typeof AuthenticatedLeadsRoute
+  '/links': typeof AuthenticatedLinksRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/payments': typeof AuthenticatedPaymentsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
@@ -414,6 +427,7 @@ export interface FileRoutesByFullPath {
   '/api/public/calendly': typeof ApiPublicCalendlyRoute
   '/api/public/close': typeof ApiPublicCloseRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
+  '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
@@ -456,6 +470,7 @@ export interface FileRoutesByTo {
   '/inbound-dialer': typeof AuthenticatedInboundDialerRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/leads': typeof AuthenticatedLeadsRoute
+  '/links': typeof AuthenticatedLinksRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/payments': typeof AuthenticatedPaymentsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
@@ -473,6 +488,7 @@ export interface FileRoutesByTo {
   '/api/public/calendly': typeof ApiPublicCalendlyRoute
   '/api/public/close': typeof ApiPublicCloseRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
+  '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
@@ -517,6 +533,7 @@ export interface FileRoutesById {
   '/_authenticated/inbound-dialer': typeof AuthenticatedInboundDialerRoute
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
   '/_authenticated/leads': typeof AuthenticatedLeadsRoute
+  '/_authenticated/links': typeof AuthenticatedLinksRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/payments': typeof AuthenticatedPaymentsRoute
   '/_authenticated/permissions': typeof AuthenticatedPermissionsRoute
@@ -534,6 +551,7 @@ export interface FileRoutesById {
   '/api/public/calendly': typeof ApiPublicCalendlyRoute
   '/api/public/close': typeof ApiPublicCloseRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
+  '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
@@ -578,6 +596,7 @@ export interface FileRouteTypes {
     | '/inbound-dialer'
     | '/integrations'
     | '/leads'
+    | '/links'
     | '/onboarding'
     | '/payments'
     | '/permissions'
@@ -595,6 +614,7 @@ export interface FileRouteTypes {
     | '/api/public/calendly'
     | '/api/public/close'
     | '/api/public/fanbasis'
+    | '/api/public/hiring-form'
     | '/api/public/paypal'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
@@ -637,6 +657,7 @@ export interface FileRouteTypes {
     | '/inbound-dialer'
     | '/integrations'
     | '/leads'
+    | '/links'
     | '/onboarding'
     | '/payments'
     | '/permissions'
@@ -654,6 +675,7 @@ export interface FileRouteTypes {
     | '/api/public/calendly'
     | '/api/public/close'
     | '/api/public/fanbasis'
+    | '/api/public/hiring-form'
     | '/api/public/paypal'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
@@ -697,6 +719,7 @@ export interface FileRouteTypes {
     | '/_authenticated/inbound-dialer'
     | '/_authenticated/integrations'
     | '/_authenticated/leads'
+    | '/_authenticated/links'
     | '/_authenticated/onboarding'
     | '/_authenticated/payments'
     | '/_authenticated/permissions'
@@ -714,6 +737,7 @@ export interface FileRouteTypes {
     | '/api/public/calendly'
     | '/api/public/close'
     | '/api/public/fanbasis'
+    | '/api/public/hiring-form'
     | '/api/public/paypal'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
@@ -745,6 +769,7 @@ export interface RootRouteChildren {
   ApiPublicCalendlyRoute: typeof ApiPublicCalendlyRoute
   ApiPublicCloseRoute: typeof ApiPublicCloseRoute
   ApiPublicFanbasisRoute: typeof ApiPublicFanbasisRoute
+  ApiPublicHiringFormRoute: typeof ApiPublicHiringFormRoute
   ApiPublicPaypalRoute: typeof ApiPublicPaypalRoute
   ApiPublicSchedulerTickRoute: typeof ApiPublicSchedulerTickRoute
   ApiPublicStripeRoute: typeof ApiPublicStripeRoute
@@ -946,6 +971,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLeadsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/links': {
+      id: '/_authenticated/links'
+      path: '/links'
+      fullPath: '/links'
+      preLoaderRoute: typeof AuthenticatedLinksRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/onboarding': {
       id: '/_authenticated/onboarding'
       path: '/onboarding'
@@ -1063,6 +1095,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/fanbasis'
       fullPath: '/api/public/fanbasis'
       preLoaderRoute: typeof ApiPublicFanbasisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hiring-form': {
+      id: '/api/public/hiring-form'
+      path: '/api/public/hiring-form'
+      fullPath: '/api/public/hiring-form'
+      preLoaderRoute: typeof ApiPublicHiringFormRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/paypal': {
@@ -1192,6 +1231,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedInboundDialerRoute: typeof AuthenticatedInboundDialerRoute
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
   AuthenticatedLeadsRoute: typeof AuthenticatedLeadsRoute
+  AuthenticatedLinksRoute: typeof AuthenticatedLinksRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedPaymentsRoute: typeof AuthenticatedPaymentsRoute
   AuthenticatedPermissionsRoute: typeof AuthenticatedPermissionsRoute
@@ -1225,6 +1265,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedInboundDialerRoute: AuthenticatedInboundDialerRoute,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
   AuthenticatedLeadsRoute: AuthenticatedLeadsRoute,
+  AuthenticatedLinksRoute: AuthenticatedLinksRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedPaymentsRoute: AuthenticatedPaymentsRoute,
   AuthenticatedPermissionsRoute: AuthenticatedPermissionsRoute,
@@ -1257,6 +1298,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCalendlyRoute: ApiPublicCalendlyRoute,
   ApiPublicCloseRoute: ApiPublicCloseRoute,
   ApiPublicFanbasisRoute: ApiPublicFanbasisRoute,
+  ApiPublicHiringFormRoute: ApiPublicHiringFormRoute,
   ApiPublicPaypalRoute: ApiPublicPaypalRoute,
   ApiPublicSchedulerTickRoute: ApiPublicSchedulerTickRoute,
   ApiPublicStripeRoute: ApiPublicStripeRoute,
