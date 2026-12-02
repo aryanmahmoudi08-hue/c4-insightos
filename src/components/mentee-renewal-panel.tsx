@@ -77,7 +77,6 @@ import { computeClientCashPosition } from "@/lib/payments-ledger";
 import { MetricDetailPanel, type DetailColumn } from "@/components/metric-detail-panel";
 import type { Derivation } from "@/lib/funnel-derivation";
 import { MenteeOperationsPanel } from "@/components/mentee-operations-panel";
-import { MenteeScheduledComms } from "@/components/mentee-scheduled-comms";
 import { useMoney } from "@/hooks/use-money";
 import {
   getWorkspaceSettingsFn,
@@ -1402,22 +1401,19 @@ export function MenteeRenewalPanel({
           }}
         />
 
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <MenteeOperationsPanel
-            orgId={orgId}
-            clients={view}
-            renewalAtRiskDays={renewalAtRiskDays}
-            paymentContextByClient={paymentContextByClient}
-            onOpenMentee={(mc) => {
-              const full = view.find((v) => v.id === mc.id);
-              if (full) {
-                setEditing(full);
-                setPlanChecked(!!full.payment_plan);
-              }
-            }}
-          />
-          <MenteeScheduledComms orgId={orgId} clients={view} />
-        </div>
+        <MenteeOperationsPanel
+          orgId={orgId}
+          clients={view}
+          renewalAtRiskDays={renewalAtRiskDays}
+          paymentContextByClient={paymentContextByClient}
+          onOpenMentee={(mc) => {
+            const full = view.find((v) => v.id === mc.id);
+            if (full) {
+              setEditing(full);
+              setPlanChecked(!!full.payment_plan);
+            }
+          }}
+        />
 
         <div className="flex items-center gap-2">
           <div className="eyebrow">— Mentee Portfolio</div>

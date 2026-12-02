@@ -1,3 +1,4 @@
+import { hasProcessorMark, ProcessorMark } from "@/components/processor-logo";
 import { createFileRoute } from "@tanstack/react-router";
 import { CommsSetupPanel } from "@/components/comms-setup-panel";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -55,7 +56,8 @@ export const Route = createFileRoute("/_authenticated/integrations")({
   }),
 });
 
-/** A glyph per system. Not the vendor's logo — see `brand` in
+/** A glyph per system. Payment processors use their real marks
+ *  (components/processor-logo.tsx); the rest are not the vendor's logo — see `brand` in
  *  lib/integrations.ts for why — but the mark is the vendor's own colour,
  *  so the grid still scans by brand rather than by reading every name. */
 const GLYPH: Record<string, LucideIcon> = {
@@ -170,13 +172,17 @@ function IntegrationCard({
       )}
     >
       <div className="flex items-start gap-3">
-        <span
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-[0.7rem] text-white shadow-sm"
-          style={{ background: item.brand }}
-          aria-hidden
-        >
-          <Icon className="h-5 w-5" />
-        </span>
+        {hasProcessorMark(item.id) ? (
+          <ProcessorMark processor={item.id} size={40} className="rounded-[0.7rem] shadow-sm" />
+        ) : (
+          <span
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-[0.7rem] text-white shadow-sm"
+            style={{ background: item.brand }}
+            aria-hidden
+          >
+            <Icon className="h-5 w-5" />
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-foreground">{item.name}</span>

@@ -33,6 +33,8 @@ import { GlassTableShell, Pagination, usePagination } from "@/components/glass-t
 import { EmptyState } from "@/components/empty-state";
 import { MetricDetailPanel, type DetailColumn } from "@/components/metric-detail-panel";
 import { MenteeRenewalPanel } from "@/components/mentee-renewal-panel";
+import { CollectedBreakdown } from "@/components/collected-breakdown";
+import { ProcessorName } from "@/components/processor-logo";
 import {
   RecoveryQueuePanel,
   RECOVERY_ACTIONS,
@@ -870,35 +872,9 @@ function PaymentsPage() {
           label: `${INSTALLMENT_URGENCY_LABELS[urgency]} — ${client.full_name}`,
           detail: `${money(s.amount_cents)} due ${s.due_date}`,
         });
-      } else if (urgency === "overdue") {
-        rows.push({
-          id: `overdue-${s.id}`,
-          tone: "destructive",
-          label: `Overdue — ${client.full_name}`,
-          detail: `${money(s.amount_cents)} was due ${s.due_date}`,
-        });
       }
-    }
-    for (const p of payments) {
-      if (p.status !== "failed" || !p.client_id) continue;
-      const client = clientsById.get(p.client_id);
-      if (!client) continue;
-      rows.push({
-        id: `failed-${p.id}`,
-        tone: "destructive",
-        label: `Failed payment — ${client.full_name}`,
-        detail: `${money(p.amount_cents)} on ${new Date(p.collected_at).toLocaleDateString()}`,
-      });
     }
     for (const r of reconciled.active) {
-      if (r.recoveryItem?.status === "retry") {
-        rows.push({
-          id: `retry-${r.client.id}`,
-          tone: "warning",
-          label: `Retry pending — ${r.client.full_name}`,
-          detail: "Logged intent to retry — not an automated processor retry",
-        });
-      }
       if (
         r.recoveryItem?.next_action === "Log promise-to-pay" &&
         r.recoveryItem.next_action_at &&
@@ -934,7 +910,7 @@ function PaymentsPage() {
       }
     }
     return rows;
-  }, [scheduleItems, clientsById, payments, reconciled.active, recoveryItems, clients, money]);
+  }, [scheduleItems, clientsById, reconciled.active, recoveryItems, clients, money]);
 
   // Expected vs. Actual Collections (req. #4/§D) — real, already-tested
   // logic (expectedVsActualSeries), revived here; nothing computed twice.
@@ -1125,7 +1101,9 @@ function PaymentsPage() {
                       {titleCase(r.payment.status)}
                     </span>
                   </td>
-                  <td className="p-3 text-xs">{resolveProcessorLabel(r.payment.processor)}</td>
+                  <td className="p-3 text-xs">
+                    <ProcessorName processor={r.payment.processor} />
+                  </td>
                   <td className="p-3 text-xs">{resolvePaymentTypeLabel(r.payment.payment_type)}</td>
                   <td className="p-3 text-xs">{r.tierLabel}</td>
                   <td className="p-3 text-xs text-muted-foreground">
@@ -1158,11 +1136,12 @@ function PaymentsPage() {
           <div className="glass-highlight pointer-events-none absolute inset-0 rounded-xl" />
           <div className="relative flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             <Bell className="h-3.5 w-3.5 text-cyan-400" />
-            Payment notifications
+            Coming up
             <span className="ml-1 font-sans tabular-nums">{notifications.length}</span>
           </div>
           <p className="relative mt-1 text-3xs text-muted-foreground">
-            Live, computed from real payment/schedule/recovery records — not a persisted alert log.
+            Installments due soon, promises to pay, plans about to finish and recovered payments.
+            Overdue and failed payments are in the recovery queue below.
           </p>
           {notifications.length ? (
             <ul className="relative mt-3 max-h-64 space-y-1.5 overflow-y-auto">
@@ -1187,7 +1166,7 @@ function PaymentsPage() {
           ) : (
             <div className="relative mt-3 flex items-center gap-2 rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              Nothing needs attention right now.
+              Nothing coming up.
             </div>
           )}
         </div>
@@ -1269,114 +1248,15 @@ function PaymentsPage() {
           <div className="eyebrow">— Payment Breakdown</div>
           <div className="h-px flex-1 bg-border" />
         </div>
-        {/* Plan structure / classification breakdown */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="hover-lift relative overflow-hidden rounded-lg border border-border/60 bg-card/60 p-3">
-            <div className="glass-highlight pointer-events-none absolute inset-0 rounded-lg" />
-            <div className="relative text-3xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Collected by processor
-            </div>
-            {processorTotals.length ? (
-              <table className="mt-2 w-full text-xs">
-                <tbody>
-                  {processorTotals.map((r) => (
-                    <tr key={r.key} className="border-t border-border/40">
-                      <td className="py-1 pr-2">{r.label}</td>
-                      <td className="py-1 text-right font-sans tabular-nums text-spectrum-hot">
-                        {money(r.totalCents)}
-                      </td>
-                      <td className="py-1 pl-2 text-right font-sans tabular-nums text-muted-foreground">
-                        {r.count}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="mt-2 text-2xs text-muted-foreground">No collected cash yet.</div>
-            )}
-          </div>
-
-          <div className="hover-lift relative overflow-hidden rounded-lg border border-border/60 bg-card/60 p-3">
-            <div className="glass-highlight pointer-events-none absolute inset-0 rounded-lg" />
-            <div className="relative text-3xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Collected by payment type
-            </div>
-            {paymentTypeTotals.length ? (
-              <table className="mt-2 w-full text-xs">
-                <tbody>
-                  {paymentTypeTotals.map((r) => (
-                    <tr key={r.key} className="border-t border-border/40">
-                      <td className="py-1 pr-2">{r.label}</td>
-                      <td className="py-1 text-right font-sans tabular-nums text-spectrum-hot">
-                        {money(r.totalCents)}
-                      </td>
-                      <td className="py-1 pl-2 text-right font-sans tabular-nums text-muted-foreground">
-                        {r.count}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="mt-2 text-2xs text-muted-foreground">No collected cash yet.</div>
-            )}
-          </div>
-
-          <div className="hover-lift relative overflow-hidden rounded-lg border border-border/60 bg-card/60 p-3">
-            <div className="glass-highlight pointer-events-none absolute inset-0 rounded-lg" />
-            <div className="relative text-3xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              High vs. low ticket
-            </div>
-            {tierTotals.length ? (
-              <table className="mt-2 w-full text-xs">
-                <tbody>
-                  {tierTotals.map((r) => (
-                    <tr key={r.key} className="border-t border-border/40">
-                      <td className="py-1 pr-2">{r.label}</td>
-                      <td className="py-1 text-right font-sans tabular-nums text-spectrum-hot">
-                        {money(r.totalCents)}
-                      </td>
-                      <td className="py-1 pl-2 text-right font-sans tabular-nums text-muted-foreground">
-                        {r.count}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="mt-2 text-2xs text-muted-foreground">
-                No tier data connected for these payments yet.
-              </div>
-            )}
-          </div>
-
-          <div className="hover-lift relative overflow-hidden rounded-lg border border-border/60 bg-card/60 p-3">
-            <div className="glass-highlight pointer-events-none absolute inset-0 rounded-lg" />
-            <div className="relative text-3xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              PIF vs. payment plan vs. low-ticket MRR
-            </div>
-            {classificationTotals.length ? (
-              <table className="mt-2 w-full text-xs">
-                <tbody>
-                  {classificationTotals.map((r) => (
-                    <tr key={r.key} className="border-t border-border/40">
-                      <td className="py-1 pr-2">{r.label}</td>
-                      <td className="py-1 text-right font-sans tabular-nums text-spectrum-hot">
-                        {money(r.totalCents)}
-                      </td>
-                      <td className="py-1 pl-2 text-right font-sans tabular-nums text-muted-foreground">
-                        {r.count}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="mt-2 text-2xs text-muted-foreground">No classified deals yet.</div>
-            )}
-          </div>
-        </div>
+        <CollectedBreakdown
+          money={money}
+          groups={[
+            { key: "processor", label: "Processor", rows: processorTotals },
+            { key: "type", label: "Payment type", rows: paymentTypeTotals },
+            { key: "tier", label: "Ticket tier", rows: tierTotals },
+            { key: "plan", label: "PIF vs. plan", rows: classificationTotals },
+          ]}
+        />
 
         <MenteeRenewalPanel openClientId={clientSearchParam} initialQuery={initialQuery} />
       </div>

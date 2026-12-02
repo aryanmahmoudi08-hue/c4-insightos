@@ -26,7 +26,8 @@ export type IntegrationKind =
   | "manual";
 
 export type Integration = {
-  /** The vendor's own brand colour, for the card's mark. Deliberately a
+  /** The vendor's own brand colour, for the card's mark (payment processors
+   *  use their real marks — components/processor-logo.tsx). Deliberately a
    *  colour and a glyph rather than the vendor's logo file: shipping a
    *  dozen third-party trademarks into the bundle is a licensing question
    *  nobody here has answered, and a wrong-era logo looks worse than none.
