@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { BrandLoader } from "@/components/brand-loader";
 import { CardLayoutProvider } from "@/hooks/use-card-layout";
 import { DialerProvider } from "@/components/dialer/dialer-provider";
 import { CallBar } from "@/components/dialer/call-bar";
@@ -38,17 +39,13 @@ function AuthedLayout() {
 
   if (loading || !user) {
     return (
-      <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">
-        Loading workspace…
-      </div>
+      <BrandLoader />
     );
   }
 
   if (orgQuery.isPending) {
     return (
-      <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">
-        Loading workspace…
-      </div>
+      <BrandLoader />
     );
   }
 

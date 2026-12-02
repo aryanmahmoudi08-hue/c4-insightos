@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ButterflyMark } from "@/components/brand-loader";
 import { useQuery } from "@tanstack/react-query";
 import { FlaskConical, Sparkles } from "lucide-react";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
@@ -150,8 +151,12 @@ function HomePage() {
       )}
 
       {!orgId ? (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-          Loading workspace…
+        <div
+          role="status"
+          className="flex flex-col items-center gap-3 py-16 text-[13px] text-muted-foreground"
+        >
+          <ButterflyMark size={48} />
+          Loading workspace
         </div>
       ) : effectiveRole === "setter" || effectiveRole === "inbound_dialer" ? (
         <HomeRepDashboard

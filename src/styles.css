@@ -800,3 +800,116 @@
     font-size: 12px;
   }
 }
+
+
+/* ---------------------------------------------------------------- *
+ * Butterfly loader (brand-loader.tsx). Assemble, then a slow wing beat
+ * about the body (x = 243 in the mark's 486-wide view box).
+ * ---------------------------------------------------------------- */
+@layer utilities {
+  .butterfly {
+    fill: #0955e6;
+    overflow: visible;
+  }
+  .butterfly .bf-piece {
+    transform-box: view-box;
+    transform-origin: 243px 200px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .butterfly-animated .bf-piece {
+      animation: bf-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .butterfly-animated .bf-a {
+      animation-delay: 0ms;
+    }
+    .butterfly-animated .bf-lower {
+      animation-delay: 110ms;
+    }
+    .butterfly-animated .bf-upper {
+      animation-delay: 200ms;
+    }
+    /* After assembling, the wings beat; the lower pair trails the upper,
+       and moves less, the way a real wingstroke reads. */
+    .butterfly-animated .bf-upper {
+      animation:
+        bf-in 560ms cubic-bezier(0.16, 1, 0.3, 1) 200ms both,
+        bf-beat 1.8s cubic-bezier(0.45, 0, 0.55, 1) 900ms infinite;
+    }
+    .butterfly-animated .bf-lower {
+      animation:
+        bf-in 560ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both,
+        bf-beat-soft 1.8s cubic-bezier(0.45, 0, 0.55, 1) 980ms infinite;
+    }
+    .butterfly-animated .bf-a {
+      animation:
+        bf-in 560ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both,
+        bf-lift 1.8s cubic-bezier(0.45, 0, 0.55, 1) 900ms infinite;
+    }
+    .loader-dots span {
+      animation: loader-dot 1.2s ease-in-out infinite;
+    }
+    .loader-dots span:nth-child(2) {
+      animation-delay: 0.15s;
+    }
+    .loader-dots span:nth-child(3) {
+      animation-delay: 0.3s;
+    }
+  }
+  @keyframes bf-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.92);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes bf-beat {
+    0%,
+    100% {
+      transform: scaleX(1);
+    }
+    50% {
+      transform: scaleX(0.78);
+    }
+  }
+  @keyframes bf-beat-soft {
+    0%,
+    100% {
+      transform: scaleX(1);
+    }
+    50% {
+      transform: scaleX(0.86);
+    }
+  }
+  @keyframes bf-lift {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+  .loader-dots {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .loader-dots span {
+    height: 3px;
+    width: 3px;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.35;
+  }
+  @keyframes loader-dot {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
