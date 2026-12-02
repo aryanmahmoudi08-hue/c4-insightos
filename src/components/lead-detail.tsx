@@ -7,6 +7,7 @@
  * _authenticated.leads.tsx.
  */
 import { CallLeadButton } from "@/components/dialer/call-lead-button";
+import { LeadJourney } from "@/components/lead-journey";
 import { LeadCommsHistory } from "@/components/dialer/lead-comms-history";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -142,41 +143,6 @@ export function LeadDetail({
   const [transcriptSource, setTranscriptSource] = useState("");
   const [transcriptDraft, setTranscriptDraft] = useState("");
 
-  const { data: timeline } = useQuery({
-    queryKey: ["lead-timeline", lead.id],
-    enabled: !!orgId,
-    queryFn: async () => {
-      const [touches, calls, convs] = await Promise.all([
-        supabase
-          .from("lead_content_touches")
-          .select("id, touch_type, touched_at, content_id, content_pieces!inner(title, platform)")
-          .eq("lead_id", lead.id)
-          .eq("org_id", orgId!)
-          .order("touched_at", { ascending: false })
-          .limit(50),
-        supabase
-          .from("calls")
-          .select(
-            "id, status, scheduled_for, showed, closed, cash_collected_cents, call_summary, original_currency",
-          )
-          .eq("lead_id", lead.id)
-          .eq("org_id", orgId!)
-          .order("scheduled_for", { ascending: false })
-          .limit(20),
-        supabase
-          .from("conversations")
-          .select("id, channel, status, last_message_at, first_response_seconds")
-          .eq("lead_id", lead.id)
-          .eq("org_id", orgId!)
-          .limit(10),
-      ]);
-      if (touches.error) throw touches.error;
-      if (calls.error) throw calls.error;
-      if (convs.error) throw convs.error;
-      return { touches: touches.data ?? [], calls: calls.data ?? [], convs: convs.data ?? [] };
-    },
-  });
-
   const { data: notes } = useQuery({
     queryKey: ["lead-notes", lead.id],
     enabled: !!orgId,
@@ -294,22 +260,6 @@ export function LeadDetail({
   // by different people over time) — normalize before summing rather than
   // assume single-currency. Same proven usdCentsForRow infrastructure as
   // closer.tsx.
-  const leadTimelineFxRates = useFxRates({
-    rows: timeline?.calls ?? [],
-    getCurrency: (c: NonNullable<typeof timeline>["calls"][number]) => c.original_currency,
-    getDate: (c: NonNullable<typeof timeline>["calls"][number]) => c.scheduled_for?.slice(0, 10),
-  });
-  let totalCashFxIncomplete = false;
-  const totalCash = (timeline?.calls ?? []).reduce((s, c) => {
-    const r = usdCentsForRow(
-      c.cash_collected_cents,
-      c.original_currency,
-      c.scheduled_for?.slice(0, 10),
-      leadTimelineFxRates,
-    );
-    if (r.excluded) totalCashFxIncomplete = true;
-    return s + r.usd;
-  }, 0);
   const app = lead.application_data ?? {};
   const stage = pipelineStageInfo(lead.status);
   const entryAt = lead.first_touch_at ?? lead.created_at;
@@ -512,83 +462,7 @@ export function LeadDetail({
         </TabsContent>
 
         <TabsContent value="timeline" className="space-y-3">
-          <div className="grid grid-cols-3 gap-2 text-xs">
-            <div className="rounded border border-border p-2 text-center">
-              <Film className="h-3 w-3 mx-auto text-accent mb-1" />
-              <div className="font-sans tabular-nums font-bold">
-                {timeline?.touches.length ?? 0}
-              </div>
-              <div className="text-3xs text-muted-foreground">Content touches</div>
-            </div>
-            <div className="rounded border border-border p-2 text-center">
-              <MessageSquare className="h-3 w-3 mx-auto text-primary mb-1" />
-              <div className="font-sans tabular-nums font-bold">{timeline?.convs.length ?? 0}</div>
-              <div className="text-3xs text-muted-foreground">Conversations</div>
-            </div>
-            <div className="rounded border border-border p-2 text-center">
-              <PhoneCall className="h-3 w-3 mx-auto text-emerald-500 mb-1" />
-              <div className="font-sans tabular-nums font-bold">{timeline?.calls.length ?? 0}</div>
-              <div className="text-3xs text-muted-foreground">
-                calls · ${Math.round(totalCash / 100).toLocaleString()}
-                {totalCashFxIncomplete ? " (FX incomplete)" : ""}
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div className="text-3xs uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-              <Film className="h-3 w-3" /> Content path (first → last)
-            </div>
-            <div className="space-y-1.5">
-              {(timeline?.touches ?? []).map((t) => {
-                const cp = Array.isArray(t.content_pieces) ? t.content_pieces[0] : t.content_pieces;
-                return (
-                  <div key={t.id} className="flex items-center gap-2 text-xs">
-                    <div className="h-1.5 w-1.5 rounded-full bg-accent shrink-0" />
-                    <div className="flex-1 truncate">
-                      {cp?.title || "(untitled)"}{" "}
-                      <span className="text-muted-foreground">· {cp?.platform}</span>
-                    </div>
-                    <div className="text-3xs text-muted-foreground">
-                      {t.touch_type} · {new Date(t.touched_at).toLocaleDateString()}
-                    </div>
-                  </div>
-                );
-              })}
-              {(timeline?.touches ?? []).length === 0 && (
-                <div className="text-xs text-muted-foreground italic">
-                  No content touches tracked.
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-3xs uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-              <PhoneCall className="h-3 w-3" /> Calls
-            </div>
-            <div className="space-y-1.5">
-              {(timeline?.calls ?? []).map((c) => (
-                <div key={c.id} className="rounded border border-border p-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium uppercase text-3xs">{c.status}</span>
-                    <span className="font-sans tabular-nums text-emerald-500">
-                      ${Math.round((c.cash_collected_cents ?? 0) / 100).toLocaleString()}
-                    </span>
-                  </div>
-                  {c.call_summary && (
-                    <div className="mt-1 text-muted-foreground line-clamp-2">{c.call_summary}</div>
-                  )}
-                  <div className="text-3xs text-muted-foreground mt-1">
-                    {c.scheduled_for ? new Date(c.scheduled_for).toLocaleString() : "no date"}
-                  </div>
-                </div>
-              ))}
-              {(timeline?.calls ?? []).length === 0 && (
-                <div className="text-xs text-muted-foreground italic">No calls yet.</div>
-              )}
-            </div>
-          </div>
+          <LeadJourney orgId={orgId} lead={lead} devBypass={devBypass} />
         </TabsContent>
 
         <TabsContent value="comms" className="space-y-3">
