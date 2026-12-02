@@ -84,19 +84,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         property: "og:image",
         content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/zvc72oMCDcYGSMIKqrxsMA8TLup2/social-images/social-1779172160305-Gemini_Generated_Image_t34nyft34nyft34n_(1).webp",
+          "https://ascendos-app.vercel.app/brand/og-image.png",
       },
       {
         name: "twitter:image",
         content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/zvc72oMCDcYGSMIKqrxsMA8TLup2/social-images/social-1779172160305-Gemini_Generated_Image_t34nyft34nyft34n_(1).webp",
+          "https://ascendos-app.vercel.app/brand/og-image.png",
       },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "AscendOS — every lead, call, payment and post, tracked in one place." },
       { name: "twitter:card", content: "summary_large_image" },
       { property: "og:type", content: "website" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "icon", type: "image/svg+xml", href: "/brand/ascend-mark-blue.svg" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/brand/ascend-app-icon-blue-180.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
