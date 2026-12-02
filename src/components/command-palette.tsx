@@ -26,6 +26,7 @@ import {
   Trophy,
   Award,
   DollarSign,
+  Link2,
 } from "lucide-react";
 import { SPRING } from "@/lib/motion-tokens";
 
@@ -45,6 +46,7 @@ const ROUTES: {
 }[] = [
   { to: "/dashboard", label: "Main Hub", group: "Go to", icon: LayoutDashboard },
   { to: "/leads", label: "Leads", group: "Go to", icon: Users },
+  { to: "/links", label: "Link builder", group: "Go to", icon: Link2 },
   { to: "/dm-setter", label: "DM Setter", group: "Go to", icon: MessageSquare },
   { to: "/inbound-dialer", label: "Inbound Dialer", group: "Go to", icon: PhoneIncoming },
   { to: "/closer", label: "Closer", group: "Go to", icon: PhoneCall },

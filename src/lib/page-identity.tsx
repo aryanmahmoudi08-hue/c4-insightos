@@ -24,6 +24,7 @@ import {
   Video,
   KanbanSquare,
   SlidersHorizontal,
+  Link2,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
@@ -54,6 +55,7 @@ export const PAGE_IDENTITY: Record<string, PageIdentity> = {
 
   "/crm": { eyebrow: "Sales Tracking", icon: KanbanSquare },
   "/leads": { eyebrow: "Sales Tracking", icon: Users },
+  "/links": { eyebrow: "Sales Tracking", icon: Link2 },
   "/sms-blasts": { eyebrow: "Sales Tracking", icon: Send },
   "/eod-reports": { eyebrow: "Sales Tracking", icon: ClipboardCheck },
 

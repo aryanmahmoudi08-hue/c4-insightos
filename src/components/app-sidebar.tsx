@@ -44,6 +44,7 @@ import {
   Send,
   SlidersHorizontal,
   Check,
+  Link2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -116,6 +117,7 @@ const MAIN_NAV: NavItem[] = [{ to: "/dashboard", label: "Main Hub", icon: Layout
 const SALES_NAV: NavItem[] = [
   { to: "/crm", label: "CRM", icon: KanbanSquare },
   { to: "/leads", label: "Leads", icon: Users },
+  { to: "/links", label: "Link builder", icon: Link2 },
   { to: "/sms-blasts", label: "SMS Blasts", icon: Send },
   { to: "/eod-reports", label: "EOD Reports", icon: ClipboardCheck },
 ];

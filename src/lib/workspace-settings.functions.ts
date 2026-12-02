@@ -156,6 +156,20 @@ const LayoutSettings = z.object({
   hiddenIntegrations: StringList.default([]),
 });
 
+/** The company's pages reps make links to (rep-links.ts). */
+const LinksSettings = z.object({
+  pages: z
+    .array(
+      z.object({
+        id: z.string().max(64),
+        name: z.string().trim().min(1).max(80),
+        url: z.string().url().max(2000),
+      }),
+    )
+    .max(100)
+    .default([]),
+});
+
 export const WorkspaceSettingsSchema = z.object({
   content_engine: ContentEngineSettings.default({}),
   alerts: AlertSettings.default({}),
@@ -167,6 +181,7 @@ export const WorkspaceSettingsSchema = z.object({
   comms: CommsSettings.default({}),
   /** Which cards and sections are hidden (card-layout.ts). */
   layout: LayoutSettings.default({}),
+  links: LinksSettings.default({}),
 });
 
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
@@ -179,6 +194,7 @@ export type SchedulingSettingsT = WorkspaceSettings["scheduling"];
 export type NotificationSettingsT = WorkspaceSettings["notifications"];
 export type CommsSettingsT = WorkspaceSettings["comms"];
 export type LayoutSettingsT = WorkspaceSettings["layout"];
+export type LinksSettingsT = WorkspaceSettings["links"];
 
 /** Used wherever settings haven't loaded yet, or by any server logic that
  * wants documented defaults without a round-trip (e.g. tests, cold paths). */
@@ -198,6 +214,7 @@ function parseStoredSettings(raw: Record<string, unknown>): WorkspaceSettings {
     notifications: raw.notifications ?? {},
     comms: raw.comms ?? {},
     layout: raw.layout ?? {},
+    links: raw.links ?? {},
   });
 }
 
@@ -249,6 +266,8 @@ const UpdateInput = z.object({
     .optional(),
   /** Replaces the whole layout — the client always sends the full object. */
   layout: LayoutSettings.optional(),
+  /** Replaces the whole page list. */
+  links: LinksSettings.optional(),
 });
 
 export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
@@ -279,6 +298,7 @@ export const updateWorkspaceSettingsFn = createServerFn({ method: "POST" })
       notifications: { ...current.notifications, ...(data.notifications ?? {}) },
       comms: { ...current.comms, ...(data.comms ?? {}) },
       layout: data.layout ?? current.layout,
+      links: data.links ?? current.links,
     };
     if (next.comms.smsSendUntilHour <= next.comms.smsSendFromHour)
       throw new Error("Texting must stop after it starts");
