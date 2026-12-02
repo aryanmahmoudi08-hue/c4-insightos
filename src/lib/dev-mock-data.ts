@@ -2141,8 +2141,8 @@ export function mockOffers() {
 
 /** Only mock-client-1 is linked to a real catalog plan (source: "catalog"
  * in resolvePlanStructure) — the other payment-plan mentees (4, 5) stay
- * unlinked so the Payments UI's "Custom (unlinked)" honesty path is
- * actually exercised in Dev Bypass, not just theoretical. */
+ * unlinked, which is now the normal case (plans are no longer set up per
+ * offer), so their Plan column comes from their own terms. */
 export function mockOfferPaymentPlans() {
   return [
     {

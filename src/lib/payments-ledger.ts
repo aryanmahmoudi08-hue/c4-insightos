@@ -131,8 +131,8 @@ export type PlanStructure = {
 /** Resolves a client's real payment-plan structure — catalog-sourced when
  * linked to a real `offer_payment_plans` row (exact cadence/installment
  * count/amount as configured), otherwise falls back to the client's own flat
- * fields, honestly labeled "Custom (unlinked)" rather than silently assumed
- * to match a configured plan it was never actually assigned to. */
+ * fields (installments left, amount each) — the usual case, since plans are
+ * no longer set up per offer in Client DNA (2026-12). */
 export function resolvePlanStructure(
   client: PlanClientInput,
   plan: OfferPaymentPlanRow | null,
@@ -161,7 +161,7 @@ export function resolvePlanStructure(
   }
   return {
     source: "custom",
-    label: "Custom (unlinked)",
+    label: "Payment plan",
     cadence: "custom",
     installmentCount: client.installments_remaining,
     installmentAmountCents: client.installment_amount_cents,

@@ -324,34 +324,17 @@ async function collectedToDate(
   );
 }
 
-/** The active offer whose price, or one of whose plans' total, deposit or
- *  installment, equals this amount (USD cents). Null when none or several
- *  different offers match. */
+/** The active offer whose price equals this amount (USD cents). Null when
+ *  none or several different offers match. */
 export async function offerByAmount(orgId: string, cents: number): Promise<string | null> {
   if (!cents) return null;
   const { data } = await db
     .from("offers")
-    .select(
-      "name, price_cents, offer_payment_plans(total_contracted_value_cents, deposit_cents, installment_amount_cents)",
-    )
+    .select("name, price_cents")
     .eq("org_id", orgId)
-    .eq("is_active", true);
-  const names = new Set<string>();
-  for (const o of (data ?? []) as Array<{
-    name: string;
-    price_cents: number | null;
-    offer_payment_plans: Array<Record<string, number | null>> | null;
-  }>) {
-    const amounts = [
-      o.price_cents,
-      ...(o.offer_payment_plans ?? []).flatMap((p) => [
-        p.total_contracted_value_cents,
-        p.deposit_cents,
-        p.installment_amount_cents,
-      ]),
-    ];
-    if (amounts.includes(cents)) names.add(o.name);
-  }
+    .eq("is_active", true)
+    .eq("price_cents", cents);
+  const names = new Set(((data ?? []) as Array<{ name: string }>).map((o) => o.name));
   return names.size === 1 ? [...names][0] : null;
 }
 

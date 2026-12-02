@@ -105,7 +105,7 @@ describe("resolvePlanStructure", () => {
     expect(result.installmentAmountCents).toBe(250_000);
   });
 
-  it("honestly labels an unlinked payment-plan client as custom, never matched to a plan it wasn't assigned", () => {
+  it("uses the client's own terms for a payment-plan client with no plan linked", () => {
     const result = resolvePlanStructure(
       {
         payment_plan: true,
@@ -116,7 +116,7 @@ describe("resolvePlanStructure", () => {
       null,
     );
     expect(result.source).toBe("custom");
-    expect(result.label).toBe("Custom (unlinked)");
+    expect(result.label).toBe("Payment plan");
     expect(result.installmentCount).toBe(5);
   });
 });

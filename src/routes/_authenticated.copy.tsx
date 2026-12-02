@@ -91,17 +91,6 @@ type Offer = {
   is_active: boolean;
   description: string | null;
 };
-type PaymentPlan = {
-  id: string;
-  offer_id: string;
-  label: string;
-  cadence: string;
-  installment_amount_cents: number | null;
-  installment_count: number | null;
-  total_contracted_value_cents: number | null;
-  deposit_cents: number | null;
-  is_active: boolean;
-};
 type ClassificationRule = {
   id: string;
   priority: number;
@@ -136,19 +125,6 @@ const DEV_OFFERS: Offer[] = [
     currency: "USD",
     is_active: true,
     description: "Flagship high-ticket offer.",
-  },
-];
-const DEV_PLANS: PaymentPlan[] = [
-  {
-    id: "dev-plan-1",
-    offer_id: "dev-offer-high",
-    label: "4-pay plan",
-    cadence: "monthly",
-    installment_amount_cents: 100_000,
-    installment_count: 4,
-    total_contracted_value_cents: 500_000,
-    deposit_cents: 100_000,
-    is_active: true,
   },
 ];
 const DEV_RULES: ClassificationRule[] = [
@@ -209,7 +185,6 @@ function OfferConfigSection() {
 
   const [devTiers, setDevTiers] = useState<OfferTier[]>(DEV_TIERS);
   const [devOffers, setDevOffers] = useState<Offer[]>(DEV_OFFERS);
-  const [devPlans, setDevPlans] = useState<PaymentPlan[]>(DEV_PLANS);
   const [devRules, setDevRules] = useState<ClassificationRule[]>(DEV_RULES);
 
   const tiersQuery = useQuery({
@@ -238,19 +213,6 @@ function OfferConfigSection() {
       return (data ?? []) as Offer[];
     },
   });
-  const plansQuery = useQuery({
-    queryKey: ["offer-payment-plans", orgId, devBypass],
-    enabled: !!orgId && !devBypass,
-    queryFn: async () => {
-      const { data, error } = await db
-        .from("offer_payment_plans")
-        .select("*")
-        .eq("org_id", orgId!)
-        .order("created_at");
-      if (error) throw error;
-      return (data ?? []) as PaymentPlan[];
-    },
-  });
   const rulesQuery = useQuery({
     queryKey: ["lead-classification-rules", orgId, devBypass],
     enabled: !!orgId && !devBypass,
@@ -271,13 +233,11 @@ function OfferConfigSection() {
   );
   const activeTiers = useMemo(() => tiers.filter((t) => t.is_active), [tiers]);
   const offers = devBypass ? devOffers : (offersQuery.data ?? []);
-  const plans = devBypass ? devPlans : (plansQuery.data ?? []);
   const rules = devBypass ? devRules : (rulesQuery.data ?? []);
 
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: ["offer-tiers", orgId] });
     qc.invalidateQueries({ queryKey: ["offers", orgId] });
-    qc.invalidateQueries({ queryKey: ["offer-payment-plans", orgId] });
     qc.invalidateQueries({ queryKey: ["lead-classification-rules", orgId] });
   };
 
@@ -397,43 +357,9 @@ function OfferConfigSection() {
     mutationFn: async (id: string) => {
       if (devBypass) {
         setDevOffers((prev) => prev.filter((o) => o.id !== id));
-        setDevPlans((prev) => prev.filter((p) => p.offer_id !== id));
         return;
       }
       const { error } = await db.from("offers").delete().eq("id", id);
-      if (error) throw error as Error;
-    },
-    onSuccess: () => !devBypass && invalidateAll(),
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const savePlan = useMutation({
-    mutationFn: async (row: PaymentPlan) => {
-      if (devBypass) {
-        setDevPlans((prev) => {
-          const idx = prev.findIndex((p) => p.id === row.id);
-          if (idx >= 0) {
-            const next = [...prev];
-            next[idx] = row;
-            return next;
-          }
-          return [...prev, row];
-        });
-        return;
-      }
-      const { error } = await db.from("offer_payment_plans").upsert({ ...row, org_id: orgId });
-      if (error) throw error as Error;
-    },
-    onSuccess: () => !devBypass && invalidateAll(),
-    onError: (e: Error) => toast.error(e.message),
-  });
-  const deletePlan = useMutation({
-    mutationFn: async (id: string) => {
-      if (devBypass) {
-        setDevPlans((prev) => prev.filter((p) => p.id !== id));
-        return;
-      }
-      const { error } = await db.from("offer_payment_plans").delete().eq("id", id);
       if (error) throw error as Error;
     },
     onSuccess: () => !devBypass && invalidateAll(),
@@ -482,9 +408,9 @@ function OfferConfigSection() {
           Offer / Ticket / Payment Configuration
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          The source of truth for ticket tiers, offers, payment plans, and how new leads get
-          classified — used by Active Leads Available to Dial, Closer offer reporting, and the
-          Typeform intake pipeline. Changing this does not alter historical lead/deal records.
+          The source of truth for ticket tiers, offers and how new leads get classified — used by
+          Active Leads Available to Dial, Closer offer reporting, and the Typeform intake pipeline.
+          Changing this does not alter historical lead/deal records.
         </p>
       </div>
 
@@ -498,12 +424,6 @@ function OfferConfigSection() {
         offers={offers}
         onSave={(o) => saveOffer.mutate(o)}
         onDelete={(id) => deleteOffer.mutate(id)}
-      />
-      <PaymentPlanEditor
-        offers={offers}
-        plans={plans}
-        onSave={(p) => savePlan.mutate(p)}
-        onDelete={(id) => deletePlan.mutate(id)}
       />
       <ClassificationRuleEditor
         tiers={activeTiers}
@@ -760,204 +680,6 @@ function OfferEditor({
       ) : (
         <Button type="button" size="sm" variant="outline" onClick={() => setAdding(blank())}>
           <Plus className="mr-1 h-3 w-3" /> New offer
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function PaymentPlanEditor({
-  offers,
-  plans,
-  onSave,
-  onDelete,
-}: {
-  offers: Offer[];
-  plans: PaymentPlan[];
-  onSave: (p: PaymentPlan) => void;
-  onDelete: (id: string) => void;
-}) {
-  const blank = (): PaymentPlan => ({
-    id: crypto.randomUUID(),
-    offer_id: offers[0]?.id ?? "",
-    label: "",
-    cadence: "single",
-    installment_amount_cents: null,
-    installment_count: null,
-    total_contracted_value_cents: null,
-    deposit_cents: null,
-    is_active: true,
-  });
-  const [adding, setAdding] = useState<PaymentPlan | null>(null);
-  const [draft, setDraft] = useState<Record<string, PaymentPlan>>({});
-  const rowFor = (p: PaymentPlan) => draft[p.id] ?? p;
-  const update = (p: PaymentPlan, patch: Partial<PaymentPlan>) =>
-    setDraft((d) => ({ ...d, [p.id]: { ...p, ...patch } }));
-  const offerName = (id: string) => offers.find((o) => o.id === id)?.name ?? "Unknown offer";
-
-  // Rendered as a plain function call, never as <RowName />. Defining a
-  // component inside another component's body gives it a new function
-  // identity on every parent render, so React unmounts and remounts the whole
-  // subtree — which destroys the focused <input> after each keystroke. Typing
-  // "1500" into a threshold stored "1" and dropped the rest, making any value
-  // above 9 unreachable and the classification editor unusable. Inlining
-  // keeps the element types stable (div, Input, ...) so the inputs keep their
-  // identity and their focus across renders.
-  const renderPlanRow = (p: PaymentPlan, isNew?: boolean) => {
-    const row = isNew ? p : rowFor(p);
-    const commit = (patch: Partial<PaymentPlan>) => {
-      const next = { ...row, ...patch };
-      if (isNew) setAdding(next);
-      else update(p, patch);
-    };
-    // Remediation (metric-dictionary audit, Task 9): total_contracted_value_cents
-    // is stored independently of deposit_cents/installment_amount_cents ×
-    // installment_count rather than derived from them, so the two can drift
-    // apart with nothing surfacing it. Never silently overwritten — this is
-    // a catalog/template row an admin configures deliberately, and a plan's
-    // advertised total can legitimately differ from the raw installment sum
-    // (e.g. a bundled discount) — but the mismatch is now visible so it's a
-    // deliberate choice, not an unnoticed typo.
-    const derivedTotalCents =
-      row.deposit_cents != null &&
-      row.installment_amount_cents != null &&
-      row.installment_count != null
-        ? row.deposit_cents + row.installment_amount_cents * row.installment_count
-        : null;
-    const totalDrifts =
-      derivedTotalCents != null &&
-      row.total_contracted_value_cents != null &&
-      derivedTotalCents !== row.total_contracted_value_cents;
-    return (
-      <div className="rounded-lg border border-border/70 p-3">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-7">
-          <Select value={row.offer_id} onValueChange={(v) => commit({ offer_id: v })}>
-            <SelectTrigger className="h-8 text-xs sm:col-span-2">
-              <SelectValue placeholder="Offer" />
-            </SelectTrigger>
-            <SelectContent>
-              {offers.map((o) => (
-                <SelectItem key={o.id} value={o.id}>
-                  {o.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input
-            value={row.label}
-            onChange={(e) => commit({ label: e.target.value })}
-            onBlur={() => !isNew && draft[p.id] && onSave(draft[p.id])}
-            placeholder="Plan label"
-            className="h-8 text-xs"
-          />
-          <Select value={row.cadence} onValueChange={(v) => commit({ cadence: v })}>
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(CADENCE_LABEL).map(([k, label]) => (
-                <SelectItem key={k} value={k}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input
-            value={dollars(row.deposit_cents)}
-            onChange={(e) => commit({ deposit_cents: toCents(e.target.value) })}
-            onBlur={() => !isNew && draft[p.id] && onSave(draft[p.id])}
-            placeholder="Deposit ($)"
-            className="h-8 text-xs"
-          />
-          <Input
-            value={dollars(row.installment_amount_cents)}
-            onChange={(e) => commit({ installment_amount_cents: toCents(e.target.value) })}
-            onBlur={() => !isNew && draft[p.id] && onSave(draft[p.id])}
-            placeholder="Installment ($)"
-            className="h-8 text-xs"
-          />
-          <Input
-            value={row.installment_count == null ? "" : String(row.installment_count)}
-            onChange={(e) =>
-              commit({ installment_count: e.target.value ? Number(e.target.value) || null : null })
-            }
-            onBlur={() => !isNew && draft[p.id] && onSave(draft[p.id])}
-            placeholder="# installments"
-            className="h-8 text-xs"
-          />
-          <Input
-            value={dollars(row.total_contracted_value_cents)}
-            onChange={(e) => commit({ total_contracted_value_cents: toCents(e.target.value) })}
-            onBlur={() => !isNew && draft[p.id] && onSave(draft[p.id])}
-            placeholder="Total contracted value ($)"
-            className="h-8 text-xs sm:col-span-2"
-          />
-          {isNew ? (
-            <Button
-              type="button"
-              size="sm"
-              disabled={!row.label.trim() || !row.offer_id}
-              onClick={() => {
-                onSave(row);
-                setAdding(null);
-              }}
-            >
-              <Plus className="mr-1 h-3 w-3" /> Add plan
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="text-destructive hover:text-destructive"
-              onClick={() => onDelete(p.id)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          )}
-        </div>
-        {totalDrifts && (
-          <p className="mt-1.5 text-3xs text-amber-500">
-            Total contracted value (${dollars(row.total_contracted_value_cents)}) doesn't match
-            deposit + installments (${dollars(derivedTotalCents)}). If that's intentional (e.g. a
-            bundled discount), no action needed — otherwise update one of them.
-          </p>
-        )}
-      </div>
-    );
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Payment plans
-      </div>
-      <p className="text-3xs text-muted-foreground">
-        Each offer can support more than one plan — e.g. paid-in-full and a 4-pay plan on the same
-        offer.
-      </p>
-      <div className="space-y-2">
-        {plans.map((p) => (
-          <div key={p.id}>
-            <div className="mb-1 text-3xs text-muted-foreground">{offerName(p.offer_id)}</div>
-            {renderPlanRow(p)}
-          </div>
-        ))}
-        {plans.length === 0 && (
-          <p className="text-3xs text-muted-foreground">No payment plans configured yet.</p>
-        )}
-      </div>
-      {adding ? (
-        renderPlanRow(adding, true)
-      ) : (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={offers.length === 0}
-          onClick={() => setAdding(blank())}
-        >
-          <Plus className="mr-1 h-3 w-3" /> New payment plan
         </Button>
       )}
     </div>
