@@ -229,19 +229,15 @@ export async function syncLeadStageForBooking(orgId: string, leadId: string | nu
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = supabaseAdmin as any;
 
-  const { data: sales } = await db
-    .from("crm_pipelines")
-    .select("id")
-    .eq("org_id", orgId)
-    .ilike("name", "sales")
-    .maybeSingle();
-  if (!sales) return null;
+  // By its permanent key, not its name: the stage can be renamed in the
+  // pipeline editor (20261202090000_crm_pipeline_editor.sql).
   const { data: booked } = await db
     .from("crm_pipeline_stages")
-    .select("id, pipeline_id")
+    .select("id, pipeline_id, name")
     .eq("org_id", orgId)
-    .eq("pipeline_id", sales.id)
-    .eq("name", "Booked")
+    .eq("system_key", "booked")
+    .eq("is_archived", false)
+    .limit(1)
     .maybeSingle();
   if (!booked) return null;
 
@@ -282,9 +278,9 @@ export async function syncLeadStageForBooking(orgId: string, leadId: string | nu
       actor_user_id: null,
       activity_type: "pipeline_stage_changed",
       source_type: "crm",
-      title: "Moved to Booked",
+      title: `Moved to ${booked.name}`,
       body: "A call was booked through Calendly.",
-      payload: { lead_id: leadId, to_stage: "Booked", source: "calendly", manual: false },
+      payload: { lead_id: leadId, to_stage: booked.name, source: "calendly", manual: false },
     })
     .select("id")
     .maybeSingle();

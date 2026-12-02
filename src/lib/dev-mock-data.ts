@@ -2900,6 +2900,12 @@ export function mockCrmBoard(pipeline: string) {
     is_closed_won: won,
     is_closed_lost: lost,
     board_segment: segment,
+    system_key:
+      pipeline === "Sales" && name === "Booked"
+        ? "booked"
+        : pipeline === "Applications" && name === "Partial Submit"
+          ? "partial_submit"
+          : null,
   }));
 
   const leads = stages.flatMap((stage, si) =>

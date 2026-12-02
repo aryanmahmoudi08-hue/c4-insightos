@@ -3,7 +3,15 @@ import { CrmLeadDrawer } from "@/components/crm-lead-drawer";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
-import { CalendarPlus, CalendarX2, KanbanSquare, Phone, RefreshCw, Mail } from "lucide-react";
+import {
+  CalendarPlus,
+  CalendarX2,
+  KanbanSquare,
+  Mail,
+  Phone,
+  RefreshCw,
+  Settings2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { TopBar } from "@/components/app-sidebar";
 import { PageHero } from "@/components/page-hero";
@@ -39,6 +47,11 @@ import {
   type BoardStage,
 } from "@/lib/crm-board";
 import { cn } from "@/lib/utils";
+import { useRole } from "@/hooks/use-role";
+import {
+  CrmPipelineEditorSheet,
+  type EditorPipeline,
+} from "@/components/crm-pipeline-editor-sheet";
 
 export const Route = createFileRoute("/_authenticated/crm")({
   component: CrmPage,
@@ -173,7 +186,11 @@ function CallForms({ lead, bookingUrl }: { lead: BoardLead; bookingUrl: string |
 }
 
 function CrmPage() {
-  const [pipeline, setPipeline] = useState<string>("Sales");
+  // The chosen pipeline, by id. Null until someone picks one: the board then
+  // opens on the workspace's default pipeline.
+  const [pipelineId, setPipelineId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const { canManage } = useRole();
   // The board is a worklist, so it opens on what still needs doing. Closed-out
   // stages grow forever while the live ones stay roughly constant.
   const [segment, setSegment] = useState<BoardTab>("in_play");
@@ -196,36 +213,57 @@ function CrmPage() {
    * leave the page dead under Dev Bypass. Moves still go through a server
    * function: those validate the stage and write an audit activity.
    */
-  const board = useQuery({
-    queryKey: ["crm-board", orgId, pipeline, devBypass],
+  const pipelinesQ = useQuery({
+    queryKey: ["crm-pipelines", orgId, devBypass],
     enabled: devBypass || !!orgId,
-    queryFn: async () => {
-      if (devBypass) return withMockDelay(mockCrmBoard(pipeline), 120);
-      const { data: pipelineRows, error: pErr } = await supabase
+    queryFn: async (): Promise<EditorPipeline[]> => {
+      if (devBypass)
+        return BOARD_PIPELINES.map((name) => ({
+          id: name,
+          name,
+          is_default: name === "Sales",
+          system_key: name.toLowerCase().split(" ")[0],
+        }));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
         .from("crm_pipelines")
-        .select("id, name, is_default")
+        .select("id, name, is_default, system_key")
         .eq("org_id", orgId!)
-        .eq("is_archived", false)
-        .order("name");
-      if (pErr) throw pErr;
-      const pipelines = (pipelineRows ?? []) as {
-        id: string;
-        name: string;
-        is_default: boolean;
-      }[];
-      if (!pipelines.length) {
+        .eq("is_archived", false);
+      if (error) throw error;
+      // Seeded pipelines first, in the order a lead travels them; added ones
+      // after, alphabetically.
+      const seedOrder = ["applications", "sales", "cancelled"];
+      const rank = (p: EditorPipeline) => {
+        const i = seedOrder.indexOf(p.system_key ?? "");
+        return i === -1 ? seedOrder.length : i;
+      };
+      return ((data ?? []) as EditorPipeline[]).sort(
+        (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+      );
+    },
+  });
+  const pipelines = useMemo(() => pipelinesQ.data ?? [], [pipelinesQ.data]);
+  const activePipeline =
+    pipelines.find((p) => p.id === pipelineId) ??
+    pipelines.find((p) => p.is_default) ??
+    pipelines[0] ??
+    null;
+
+  const board = useQuery({
+    queryKey: ["crm-board", orgId, activePipeline?.id ?? null, devBypass],
+    enabled: (devBypass || !!orgId) && pipelinesQ.isSuccess,
+    queryFn: async () => {
+      if (!activePipeline) {
         return { stages: [] as BoardStage[], leads: [] as BoardLead[], bookingUrl: null };
       }
-
-      const active =
-        pipelines.find((p) => p.name === pipeline) ??
-        pipelines.find((p) => p.is_default) ??
-        pipelines[0];
+      if (devBypass) return withMockDelay(mockCrmBoard(activePipeline.name), 120);
+      const active = activePipeline;
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data: stageRows, error: sErr } = await (supabase as any)
         .from("crm_pipeline_stages")
-        .select("id, name, position, is_closed_won, is_closed_lost, board_segment")
+        .select("id, name, position, is_closed_won, is_closed_lost, board_segment, system_key")
         .eq("org_id", orgId!)
         .eq("pipeline_id", active.id)
         .eq("is_archived", false);
@@ -341,6 +379,15 @@ function CrmPage() {
 
   const segmentGroups = useMemo(() => boardTabs(stages), [stages]);
 
+  // Counted over every lead on the pipeline, not the search-filtered list —
+  // the editor asks where a stage's leads go, and that has to be all of them.
+  const leadCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of board.data?.leads ?? [])
+      if (l.crm_stage_id) m.set(l.crm_stage_id, (m.get(l.crm_stage_id) ?? 0) + 1);
+    return m;
+  }, [board.data?.leads]);
+
   // A pipeline whose stages all sit in one segment gets no control at all —
   // Applications has nothing partial, so it would otherwise show a tab that
   // is always empty.
@@ -389,18 +436,24 @@ function CrmPage() {
         />
 
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={pipeline} onValueChange={setPipeline}>
-            <SelectTrigger className="h-9 w-[200px]">
-              <SelectValue />
+          <Select value={activePipeline?.id ?? ""} onValueChange={setPipelineId}>
+            <SelectTrigger className="h-9 w-[200px]" aria-label="Pipeline">
+              <SelectValue placeholder="Pipeline" />
             </SelectTrigger>
             <SelectContent>
-              {BOARD_PIPELINES.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {p}
+              {pipelines.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          {canManage && activePipeline ? (
+            <Button variant="outline" size="sm" className="h-9" onClick={() => setEditing(true)}>
+              <Settings2 className="h-4 w-4" />
+              <span className="ml-1.5">Edit pipeline</span>
+            </Button>
+          ) : null}
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -497,6 +550,23 @@ function CrmPage() {
             }}
           />
         )}
+
+        <CrmPipelineEditorSheet
+          open={editing}
+          onOpenChange={setEditing}
+          orgId={orgId}
+          devBypass={devBypass}
+          pipeline={activePipeline}
+          pipelines={pipelines}
+          stages={stages}
+          leadCounts={leadCounts}
+          onSelectPipeline={setPipelineId}
+          onChanged={() => {
+            qc.invalidateQueries({ queryKey: ["crm-pipelines"] });
+            qc.invalidateQueries({ queryKey: ["crm-board"] });
+            qc.invalidateQueries({ queryKey: ["crm-unsorted"] });
+          }}
+        />
 
         <CrmLeadDrawer
           lead={openLead}

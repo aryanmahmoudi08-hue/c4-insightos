@@ -180,19 +180,14 @@ export async function upsertApplicationLead(
  */
 export async function syncPartialStage(db: Db, orgId: string, leadId: string, partial: boolean) {
   try {
-    const { data: pipeline } = await db
-      .from("crm_pipelines")
-      .select("id")
-      .eq("org_id", orgId)
-      .ilike("name", "applications")
-      .maybeSingle();
-    if (!pipeline) return;
+    // By its permanent key, so renaming the stage doesn't break this.
     const { data: stage } = await db
       .from("crm_pipeline_stages")
       .select("id")
       .eq("org_id", orgId)
-      .eq("pipeline_id", pipeline.id)
-      .eq("name", "Partial Submit")
+      .eq("system_key", "partial_submit")
+      .eq("is_archived", false)
+      .limit(1)
       .maybeSingle();
     if (!stage) return;
     if (partial) {

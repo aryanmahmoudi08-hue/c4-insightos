@@ -38,6 +38,8 @@ export type BoardStage = {
   is_closed_won: boolean;
   is_closed_lost: boolean;
   board_segment?: BoardSegment | null;
+  /** Set on stages automations move leads into (booked, partial_submit). */
+  system_key?: string | null;
 };
 
 export type BoardCall = {
@@ -62,7 +64,9 @@ export type BoardLead = {
   calls?: BoardCall[];
 };
 
-/** The three pipelines, in the order a lead travels through them. */
+/** The three pipelines every workspace is seeded with, in the order a lead
+ *  travels through them. Workspaces can rename them and add more, so the
+ *  board reads the real list from crm_pipelines; this is for seeds/mocks. */
 export const BOARD_PIPELINES = ["Applications", "Sales", "Cancelled calls"] as const;
 export type BoardPipelineName = (typeof BOARD_PIPELINES)[number];
 
