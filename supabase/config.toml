@@ -1,8 +1,16 @@
 project_id = "qhheumaxmyqadfjnboxc"
 
 [auth]
-additional_redirect_urls = ["https://ascendos.aryanmahmoudi.workers.dev/**"]
-site_url = "https://ascendos.aryanmahmoudi.workers.dev"
+# Where Supabase may send someone back after Google sign-in (or an email
+# link). The app lives on Vercel; the Cloudflare address stays as a fallback
+# target, and localhost is for the dev server. A sign-in asking to return to
+# an address not listed here lands on site_url instead.
+additional_redirect_urls = [
+  "https://ascendos.aryanmahmoudi.workers.dev/**",
+  "https://ascendos-app.vercel.app/**",
+  "http://localhost:8081/**",
+]
+site_url = "https://ascendos-app.vercel.app"
 
 [auth.email]
 enable_confirmations = true
