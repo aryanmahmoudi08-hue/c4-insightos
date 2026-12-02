@@ -1,7 +1,7 @@
 import { APPLICATION_FIELD_LABELS } from "@/lib/application-fields";
 
 /**
- * Canonical application Q&A rendering — the same rows/labels Legacy Leads'
+ * Canonical application Q&A rendering — the same rows/labels Leads'
  * Application tab and Team Calendar's Lead Form Responses modal both show,
  * driven by the shared APPLICATION_FIELD_LABELS list (application-fields.ts)
  * so the two surfaces can never label the same data differently. When

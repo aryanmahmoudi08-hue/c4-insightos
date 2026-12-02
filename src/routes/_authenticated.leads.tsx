@@ -854,7 +854,7 @@ function Leads() {
   return (
     <>
       <TopBar
-        title="Leads CRM"
+        title="Leads"
         subtitle="Pipeline stage · priority · pre-call vid tracking · notes"
         hero={false}
       />
@@ -862,7 +862,7 @@ function Leads() {
         <PageHero
           icon={<Users className="h-5 w-5" />}
           eyebrow="Sales Tracking"
-          title="Leads CRM"
+          title="Leads"
           subtitle="Pipeline stage, priority, pre-call video tracking, and full activity notes."
           status={[
             { label: `${stats.total} total leads`, tone: "default" },

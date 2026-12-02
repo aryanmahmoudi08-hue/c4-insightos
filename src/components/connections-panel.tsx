@@ -313,7 +313,7 @@ const CONNECTOR_COPY: Record<string, { name: string; blurb: string; steps: strin
       "Fill in your form URL and make up a webhook secret below, then click Connect.",
       "Copy the webhook URL this app generates for you (appears once connected).",
       'In Typeform: your form → Connect → Webhooks → Add a webhook → paste that URL, and paste the SAME secret into Typeform\'s "Secret" field.',
-      "Submit a test response on your form — it should appear in Legacy Leads within seconds.",
+      "Submit a test response on your form — it should appear in Leads within seconds.",
     ],
   },
   discord: {

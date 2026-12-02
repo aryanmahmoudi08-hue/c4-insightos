@@ -16,7 +16,7 @@
  *
  * A lead counts as disqualified once, however it got there:
  *  - its own `leads.status` was set to "disqualified" directly (a rep
- *    editing the pipeline stage in Legacy Leads, no call required), or
+ *    editing the pipeline stage in Leads, no call required), or
  *  - it has at least one linked `calls` row with `status === "disqualified"`
  *    (the Closer's EOD/Log Call flow).
  * Both paths are deduped by lead id — a lead disqualified via both, or via

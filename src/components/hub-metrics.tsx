@@ -417,7 +417,7 @@ function Band({
 
 export function HubQuickLinks() {
   const links = [
-    { to: "/leads", label: "Leads CRM", icon: Users },
+    { to: "/leads", label: "Leads", icon: Users },
     { to: "/team-calendar", label: "Team calendars", icon: Gauge },
     { to: "/vsl", label: "VSL analytics", icon: PlayCircle },
     { to: "/content-calendar", label: "Content calendar", icon: FileText },

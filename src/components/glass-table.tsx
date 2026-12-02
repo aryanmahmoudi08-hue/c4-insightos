@@ -134,7 +134,7 @@ export function Pagination({
 }
 
 /**
- * Toggle button for a collapsible column group (e.g. Leads CRM's 11 mostly-empty
+ * Toggle button for a collapsible column group (e.g. the Leads table's 11 mostly-empty
  * qualification columns) — render this as a single `<th>` when collapsed, then
  * conditionally render either it or the group's real `<th>`s based on `expanded`.
  */

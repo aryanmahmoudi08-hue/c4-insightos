@@ -154,7 +154,7 @@ export function DialerCallbackFab({ orgId, devBypass }: { orgId: string; devBypa
                   <Input
                     value={leadQuery}
                     onChange={(e) => setLeadQuery(e.target.value)}
-                    placeholder="Search a Legacy Lead by name, handle, or email"
+                    placeholder="Search a lead by name, handle, or email"
                     className="mt-1 h-8 w-72 text-xs"
                   />
                   {leadResults.length > 0 && (

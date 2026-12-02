@@ -1,4 +1,4 @@
-// Legacy Leads pipeline-stage + available-to-call derivation (Priority 3).
+// Leads pipeline-stage + available-to-call derivation (Priority 3).
 // Pure, no Supabase import, so every rule here is unit-testable without a
 // database. Sourced entirely from the real `lead_status` Postgres enum
 // (dm_received, qualified, pre_call_assets_sent, call_booked, showed,

@@ -55,7 +55,7 @@ export const inboundDialerSop: SopDoc = {
           rows: [
             ["Home", "Your personal daily feed", "Yes"],
             ["Main", "Main Hub — company-wide KPIs (read-only)", "Yes"],
-            ["Sales", "Legacy Leads, EOD Reports", "Yes"],
+            ["Sales", "Leads, EOD Reports", "Yes"],
             [
               "Rep Dash",
               "DM Setter, Inbound Dialer (you), Closer dashboards",
@@ -140,16 +140,16 @@ export const inboundDialerSop: SopDoc = {
     },
     {
       id: "leads",
-      title: "Legacy Leads — the shared lead table",
+      title: "Leads — the shared lead table",
       blocks: [
         {
           type: "paragraph",
-          text: "Sales → Legacy Leads — the master lead table across every rep. You can view all leads and edit your own as they move through your queue.",
+          text: "Sales → Leads — the master lead table across every rep. You can view all leads and edit your own as they move through your queue.",
         },
         {
           type: "screenshot",
           src: leads,
-          alt: "Legacy Leads table",
+          alt: "Leads table",
           caption: "Every lead, with stage, priority, and full activity history.",
         },
         {

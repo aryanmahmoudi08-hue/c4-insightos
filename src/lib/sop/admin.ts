@@ -140,13 +140,13 @@ export const adminSop: SopDoc = {
       blocks: [
         {
           type: "paragraph",
-          text: "Rep Dash gives you all three rep dashboards with the exact same view every rep sees, and Sales → Legacy Leads / EOD Reports show the same full pipeline and logging history. You have full view access here, and full edit access on Legacy Leads specifically (status, stage, priority, notes, AI insights) — logging activity itself (Log Day/Log Call/EOD submission) is the one thing carved out, see below.",
+          text: "Rep Dash gives you all three rep dashboards with the exact same view every rep sees, and Sales → Leads / EOD Reports show the same full pipeline and logging history. You have full view access here, and full edit access on Leads specifically (status, stage, priority, notes, AI insights) — logging activity itself (Log Day/Log Call/EOD submission) is the one thing carved out, see below.",
         },
         {
           type: "screenshot",
           src: leads,
-          alt: "Legacy Leads table",
-          caption: "Legacy Leads — you have full edit access here.",
+          alt: "Leads table",
+          caption: "Leads — you have full edit access here.",
         },
       ],
     },

@@ -55,7 +55,7 @@ export const INTEGRATION_GROUPS: { group: string; blurb: string; items: Integrat
         name: "Typeform",
         kind: "webhook",
         feeds: "Applications — every answer, stored against the lead.",
-        landsOn: "Legacy Leads",
+        landsOn: "Leads",
         setup:
           "Paste the form URL and a secret you choose, then add the webhook URL this page gives you to Typeform.",
       },
@@ -75,7 +75,7 @@ export const INTEGRATION_GROUPS: { group: string; blurb: string; items: Integrat
         name: "Close CRM",
         kind: "webhook",
         feeds: "Lead and opportunity changes from Close.",
-        landsOn: "Legacy Leads",
+        landsOn: "Leads",
         setup: "Add a Close webhook to the URL on this page, then paste its signature key back.",
       },
       {

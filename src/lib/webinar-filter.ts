@@ -1,7 +1,7 @@
 /**
  * Reusable hierarchical Webinar filter — the shared value shape, label, and
  * matching logic behind every "Webinar" dropdown in the app (Team Calendar,
- * Legacy Lead CRM, DM Setter, Inbound Dialer, Closer, Webinar Analytics, VSL
+ * Leads, DM Setter, Inbound Dialer, Closer, Webinar Analytics, VSL
  * Analytics). One filter value can express: every webinar, every webinar of
  * one classification, or one specific webinar — never requiring the user to
  * drill into an individual webinar.

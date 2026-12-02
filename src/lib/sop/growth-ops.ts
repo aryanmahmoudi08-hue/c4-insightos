@@ -65,7 +65,7 @@ export const growthOpsSop: SopDoc = {
           rows: [
             ["Home", "Your personal daily feed", "View + edit"],
             ["Main", "Main Hub", "View + edit"],
-            ["Sales", "Legacy Leads, EOD Reports", "View + edit (EOD is backfill-exclusive)"],
+            ["Sales", "Leads, EOD Reports", "View + edit (EOD is backfill-exclusive)"],
             ["Rep Dash", "DM Setter, Inbound Dialer, Closer", "View + edit (backfill-exclusive)"],
             [
               "Team",

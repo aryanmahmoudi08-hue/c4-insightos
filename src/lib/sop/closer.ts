@@ -57,7 +57,7 @@ export const closerSop: SopDoc = {
           rows: [
             ["Home", "Your personal daily feed", "Yes"],
             ["Main", "Main Hub — company-wide KPIs (read-only)", "Yes"],
-            ["Sales", "Legacy Leads, EOD Reports", "Yes"],
+            ["Sales", "Leads, EOD Reports", "Yes"],
             [
               "Rep Dash",
               "DM Setter, Inbound Dialer, Closer (you) dashboards",
@@ -142,16 +142,16 @@ export const closerSop: SopDoc = {
     },
     {
       id: "leads",
-      title: "Legacy Leads — the shared lead table",
+      title: "Leads — the shared lead table",
       blocks: [
         {
           type: "paragraph",
-          text: "Sales → Legacy Leads — the master lead table. You can view every lead and edit your own booked leads as they move through the pipeline.",
+          text: "Sales → Leads — the master lead table. You can view every lead and edit your own booked leads as they move through the pipeline.",
         },
         {
           type: "screenshot",
           src: leads,
-          alt: "Legacy Leads table",
+          alt: "Leads table",
           caption: "Every lead, with stage, priority, and full activity history.",
         },
         {
@@ -331,7 +331,7 @@ export const closerSop: SopDoc = {
           items: [
             "Open Home — check Attention Required.",
             "Check Team Calendars for today's booked calls.",
-            "Before each call: open the lead in Legacy Leads, review notes and history.",
+            "Before each call: open the lead in Leads, review notes and history.",
             "Immediately after each call: Log Call (dashboard button or EOD Reports flow) — every call, every outcome.",
             "End of day: confirm your dashboard's Cash Collected / Closes actually reflect what happened today.",
           ],

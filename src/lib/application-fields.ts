@@ -1,7 +1,7 @@
 /**
  * Canonical `leads.application_data` field keys -> human labels (matches
  * the Typeform ingestion mapping in `routes/api/public/typeform.ts`). One
- * shared list so Legacy Leads' Application tab and the Calls on Calendar
+ * shared list so Leads' Application tab and the Calls on Calendar
  * detail drawer's "Lead Form Responses" section (Master Plan Priority 6/45)
  * can never drift into two different labelings of the same data.
  */

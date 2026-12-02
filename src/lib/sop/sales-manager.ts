@@ -63,7 +63,7 @@ export const salesManagerSop: SopDoc = {
           rows: [
             ["Home", "Your personal daily feed", "View"],
             ["Main", "Main Hub — company-wide KPIs", "View only"],
-            ["Sales", "Legacy Leads, EOD Reports", "View + edit"],
+            ["Sales", "Leads, EOD Reports", "View + edit"],
             [
               "Rep Dash",
               "DM Setter, Inbound Dialer, Closer",
@@ -173,16 +173,16 @@ export const salesManagerSop: SopDoc = {
     },
     {
       id: "leads",
-      title: "Legacy Leads — the master pipeline",
+      title: "Leads — the master pipeline",
       blocks: [
         {
           type: "paragraph",
-          text: "Sales → Legacy Leads is the full lead table across every rep — the single source of truth for pipeline stage, priority, and full activity history.",
+          text: "Sales → Leads is the full lead table across every rep — the single source of truth for pipeline stage, priority, and full activity history.",
         },
         {
           type: "screenshot",
           src: leads,
-          alt: "Legacy Leads table",
+          alt: "Leads table",
           caption: "Every lead, every stage, full activity timeline.",
         },
         {

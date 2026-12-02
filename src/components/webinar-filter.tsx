@@ -118,7 +118,7 @@ export function WebinarFilterBranches({
 /**
  * Standalone reusable hierarchical Webinar filter (its own trigger +
  * dropdown): All Webinars / Paid Webinars > … / Organic Webinars > … . Use
- * this wherever Webinar should be its own adjacent control (Legacy Lead
+ * this wherever Webinar should be its own adjacent control (Leads
  * CRM, DM Setter, Inbound Dialer, Closer, Webinar Analytics, VSL Analytics).
  * For merging into an existing dropdown instead, use `WebinarFilterBranches`.
  */

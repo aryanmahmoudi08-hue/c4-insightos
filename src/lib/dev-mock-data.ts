@@ -133,7 +133,7 @@ const MOCK_CALL_CLOSER_NAMES = ["Jordan Blake", "Sam Rivera", "Casey Nguyen"] as
 const MOCK_LEAD_ROW_COUNT = 46; // matches MOCK_CURR.newLeads
 const MOCK_CALL_ROW_COUNT = 24; // matches MOCK_CURR.totalCalls
 // Leads disqualified directly on the lead record (a rep editing the
-// Legacy Leads pipeline stage, no call involved) — the last 5 leads.
+// Leads pipeline stage, no call involved) — the last 5 leads.
 const DQ_LEAD_INDEX_START = MOCK_LEAD_ROW_COUNT - 5;
 // One additional call-linked disqualification (the Closer's EOD/Log Call
 // "DQ" path) on a lead that isn't already disqualified above, proving the
@@ -566,11 +566,11 @@ export function mockHubMetrics() {
 
 /** Raw application-submission rows for the Main Hub's "App → Booked" rate —
  * confirmed real bug: reusing `mockLeads()` (a fixed 12-row roster built for
- * the Leads CRM page's own preview) as the denominator against `mockCalls()`'s
+ * the Leads page's own preview) as the denominator against `mockCalls()`'s
  * 65 booked rows produced a nonsense 541.7% rate — two unrelated mocks at
  * unrelated scales divided against each other. Sized here (90 rows) to be
  * genuinely comparable to `mockCalls()`'s booked total so the ratio reads as
- * a believable rate, not coupled to the Leads CRM roster's count. */
+ * a believable rate, not coupled to the Leads roster's count. */
 export function mockApplicationRows() {
   const now = Date.now();
   return Array.from({ length: 90 }, (_, i) => ({

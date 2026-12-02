@@ -546,7 +546,7 @@ export function HubOperatingMetrics() {
         const actRows = mockRepEfficiencyRows();
         const vslRows = [...mockVslSnapshots("mock-vsl-1"), ...mockVslSnapshots("mock-vsl-2")];
         // Confirmed real bug: this used to reuse mockLeads() (a fixed 12-row
-        // roster built for the Leads CRM page's own preview) as the apps
+        // roster built for the Leads page's own preview) as the apps
         // denominator against mockCalls()'s independent 65-row booked count —
         // 65/12 = 541.7%, two unrelated mocks at unrelated scales divided
         // against each other. mockApplicationRows() is purpose-sized (90 rows)

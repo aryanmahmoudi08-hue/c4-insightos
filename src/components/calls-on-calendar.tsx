@@ -2547,7 +2547,7 @@ function CallDetailDrawer({
           </section>
 
           {/* Lead Form Responses — opens the same application_data Q&A
-              (application-fields.ts, shared with Legacy Leads' Application
+              (application-fields.ts, shared with Leads' Application
               tab) in a centered modal without leaving Team Calendar, rather
               than an easy-to-miss inline collapsible. */}
           <button

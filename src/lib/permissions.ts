@@ -62,7 +62,7 @@ export const RESOURCES: ResourceDef[] = [
   },
   {
     key: "leads",
-    label: "Legacy Leads",
+    label: "Leads",
     group: "Sales",
     view: "Legacy lead table with application answers, stage, priority, pre-call video status and full activity timeline.",
     edit: "Change legacy lead status / stage / priority, toggle pre-call video watched, add notes, and run lead AI insights.",

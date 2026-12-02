@@ -46,7 +46,7 @@ export const dmSetterSop: SopDoc = {
         {
           type: "screenshot",
           src: sidebarExpanded,
-          alt: "Sidebar expanded showing the Sales category panel with Legacy Leads and EOD Reports",
+          alt: "Sidebar expanded showing the Sales category panel with Leads and EOD Reports",
           caption:
             'Click any rail icon (here, "Sales") to open its panel. Click a page name to go there.',
         },
@@ -61,7 +61,7 @@ export const dmSetterSop: SopDoc = {
           rows: [
             ["Home", "Your personal daily feed — today's numbers and what needs attention", "Yes"],
             ["Main", "Main Hub — company-wide KPIs (read-only for you)", "Yes"],
-            ["Sales", "Legacy Leads, EOD Reports", "Yes"],
+            ["Sales", "Leads, EOD Reports", "Yes"],
             [
               "Rep Dash",
               "DM Setter (you), Inbound Dialer, Closer dashboards",
@@ -162,16 +162,16 @@ export const dmSetterSop: SopDoc = {
     },
     {
       id: "leads",
-      title: "Legacy Leads — the shared lead table",
+      title: "Leads — the shared lead table",
       blocks: [
         {
           type: "paragraph",
-          text: "Sales → Legacy Leads. This is the master table of every lead in the pipeline, across every rep. You can view it, and you can edit your own leads (status, stage, priority, notes) as they move through your outreach.",
+          text: "Sales → Leads. This is the master table of every lead in the pipeline, across every rep. You can view it, and you can edit your own leads (status, stage, priority, notes) as they move through your outreach.",
         },
         {
           type: "screenshot",
           src: leads,
-          alt: "Legacy Leads table with funnel stages and stats",
+          alt: "Leads table with funnel stages and stats",
           caption: "Every lead, with stage, priority, and full activity history.",
         },
         {
@@ -374,7 +374,7 @@ export const dmSetterSop: SopDoc = {
           items: [
             "Open Home — check for anything flagged under Attention Required.",
             "Check Team Calendars — know what's already booked today before you book more.",
-            "Work your leads in Legacy Leads / your DM platform.",
+            "Work your leads in Leads / your DM platform.",
             "At end of day: Log Day (dashboard button or EOD Reports flow) — every day, even a zero day.",
             "Before you close the tab: re-check your logged numbers on your dashboard actually moved. If they didn't, your log didn't save — try again.",
           ],
