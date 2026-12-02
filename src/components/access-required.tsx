@@ -3,8 +3,8 @@ import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { disableDevBypass } from "@/hooks/use-auth";
-import ascendOsWhite from "@/assets/ascendos-stacked-white.png";
-import ascendOsBlack from "@/assets/ascendos-stacked-black.png";
+import ascendOsWhite from "@/assets/ascendos-logo-light-text.svg";
+import ascendOsBlack from "@/assets/ascendos-logo-dark-text.svg";
 
 /**
  * Rendered by `_authenticated.tsx` in place of the app shell whenever a
@@ -32,12 +32,12 @@ export function AccessRequired({ email }: { email?: string | null }) {
           <img
             src={ascendOsWhite}
             alt="AscendOS"
-            className="theme-logo-dark h-14 w-auto shrink-0 object-contain"
+            className="theme-logo-dark h-9 w-auto shrink-0 object-contain"
           />
           <img
             src={ascendOsBlack}
             alt="AscendOS"
-            className="theme-logo-light h-14 w-auto shrink-0 object-contain"
+            className="theme-logo-light h-9 w-auto shrink-0 object-contain"
           />
         </Link>
         <div className="flex flex-col items-center gap-3">

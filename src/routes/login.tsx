@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import ascendOsWhite from "@/assets/ascendos-stacked-white.png";
-import ascendOsBlack from "@/assets/ascendos-stacked-black.png";
+import ascendOsWhite from "@/assets/ascendos-logo-light-text.svg";
+import ascendOsBlack from "@/assets/ascendos-logo-dark-text.svg";
 
 export const Route = createFileRoute("/login")({ component: LoginPage });
 
@@ -110,12 +110,12 @@ function LoginPage() {
         <img
           src={ascendOsWhite}
           alt="AscendOS"
-          className="theme-logo-dark h-20 w-auto shrink-0 object-contain"
+          className="theme-logo-dark h-12 w-auto shrink-0 object-contain"
         />
         <img
           src={ascendOsBlack}
           alt="AscendOS"
-          className="theme-logo-light h-20 w-auto shrink-0 object-contain"
+          className="theme-logo-light h-12 w-auto shrink-0 object-contain"
         />
       </Link>
       <div className="flex w-full items-center justify-center">

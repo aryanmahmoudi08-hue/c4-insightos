@@ -70,10 +70,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useEffect, useRef, useState } from "react";
-import ascendOsStackedWhite from "@/assets/ascendos-stacked-white.png";
-import ascendOsStackedBlack from "@/assets/ascendos-stacked-black.png";
-import ascendOsInlineWhite from "@/assets/ascendos-inline-white.png";
-import ascendOsInlineBlack from "@/assets/ascendos-inline-black.png";
+import ascendOsStackedWhite from "@/assets/ascend-mark.svg";
+import ascendOsStackedBlack from "@/assets/ascend-mark.svg";
+import ascendOsInlineWhite from "@/assets/ascendos-logo-light-text.svg";
+import ascendOsInlineBlack from "@/assets/ascendos-logo-dark-text.svg";
 import { DateRangePicker } from "@/components/date-range-picker";
 import { useDateRange } from "@/hooks/use-date-range";
 import { useTheme } from "@/hooks/use-theme";
@@ -513,7 +513,7 @@ export function AppSidebar() {
             alt="AscendOS"
             className={cn(
               "theme-logo-dark shrink-0 object-contain",
-              expanded ? "h-7 w-auto" : "h-7 w-7",
+              expanded ? "h-6 w-auto" : "h-6 w-7",
             )}
           />
           <img
@@ -521,7 +521,7 @@ export function AppSidebar() {
             alt="AscendOS"
             className={cn(
               "theme-logo-light shrink-0 object-contain",
-              expanded ? "h-7 w-auto" : "h-7 w-7",
+              expanded ? "h-6 w-auto" : "h-6 w-7",
             )}
           />
           {expanded && <span className="flex-1" />}

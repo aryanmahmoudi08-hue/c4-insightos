@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import ascendOsWhite from "@/assets/ascendos-inline-white.png";
-import ascendOsBlack from "@/assets/ascendos-inline-black.png";
+import ascendOsWhite from "@/assets/ascendos-logo-light-text.svg";
+import ascendOsBlack from "@/assets/ascendos-logo-dark-text.svg";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -45,12 +45,12 @@ export function LandingHeader() {
           <img
             src={ascendOsWhite}
             alt="AscendOS"
-            className="theme-logo-dark h-12 w-auto shrink-0 object-contain md:h-14"
+            className="theme-logo-dark h-8 w-auto shrink-0 object-contain md:h-9"
           />
           <img
             src={ascendOsBlack}
             alt="AscendOS"
-            className="theme-logo-light h-12 w-auto shrink-0 object-contain md:h-14"
+            className="theme-logo-light h-8 w-auto shrink-0 object-contain md:h-9"
           />
         </a>
 

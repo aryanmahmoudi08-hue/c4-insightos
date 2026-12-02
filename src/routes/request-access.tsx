@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import ascendOsWhite from "@/assets/ascendos-stacked-white.png";
-import ascendOsBlack from "@/assets/ascendos-stacked-black.png";
+import ascendOsWhite from "@/assets/ascendos-logo-light-text.svg";
+import ascendOsBlack from "@/assets/ascendos-logo-dark-text.svg";
 
 export const Route = createFileRoute("/request-access")({
   component: RequestAccess,
@@ -350,12 +350,12 @@ function Shell({ children }: { children: React.ReactNode }) {
         <img
           src={ascendOsWhite}
           alt="AscendOS"
-          className="theme-logo-dark mx-auto h-14 w-auto object-contain"
+          className="theme-logo-dark mx-auto h-9 w-auto object-contain"
         />
         <img
           src={ascendOsBlack}
           alt="AscendOS"
-          className="theme-logo-light mx-auto h-14 w-auto object-contain"
+          className="theme-logo-light mx-auto h-9 w-auto object-contain"
         />
         <h1 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">Request access</h1>
         <p className="mt-1 text-sm text-muted-foreground">Join your team's AscendOS workspace.</p>

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import ascendOsWhite from "@/assets/ascendos-inline-white.png";
-import ascendOsBlack from "@/assets/ascendos-inline-black.png";
+import ascendOsWhite from "@/assets/ascendos-logo-light-text.svg";
+import ascendOsBlack from "@/assets/ascendos-logo-dark-text.svg";
 
 const LINKS = [
   { href: "#platform", label: "Platform" },
@@ -20,12 +20,12 @@ export function LandingFooter() {
           <img
             src={ascendOsWhite}
             alt="AscendOS"
-            className="theme-logo-dark h-10 w-auto shrink-0 object-contain"
+            className="theme-logo-dark h-8 w-auto shrink-0 object-contain"
           />
           <img
             src={ascendOsBlack}
             alt="AscendOS"
-            className="theme-logo-light h-10 w-auto shrink-0 object-contain"
+            className="theme-logo-light h-8 w-auto shrink-0 object-contain"
           />
         </div>
         <nav className="flex flex-wrap items-center justify-center gap-5">

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import ascendOsWhite from "@/assets/ascendos-stacked-white.png";
-import ascendOsBlack from "@/assets/ascendos-stacked-black.png";
+import ascendOsWhite from "@/assets/ascendos-logo-light-text.svg";
+import ascendOsBlack from "@/assets/ascendos-logo-dark-text.svg";
 
 /**
  * Shell for the public legal documents.
@@ -29,12 +29,12 @@ export function LegalPage({
           <img
             src={ascendOsWhite}
             alt="AscendOS"
-            className="theme-logo-dark h-10 w-auto object-contain"
+            className="theme-logo-dark h-7 w-auto object-contain"
           />
           <img
             src={ascendOsBlack}
             alt="AscendOS"
-            className="theme-logo-light h-10 w-auto object-contain"
+            className="theme-logo-light h-7 w-auto object-contain"
           />
         </Link>
 
