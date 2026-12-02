@@ -218,6 +218,23 @@ describe("booking rows", () => {
     // A failed lookup must not unlink a booking an earlier delivery linked.
     expect("lead_id" in calendlyBookingToCallRow({ ...base, leadId: null })).toBe(false);
   });
+
+  it("records whose calendar it was booked on, in columns calls has", () => {
+    const row = calendlyBookingToCallRow({
+      orgId: "org",
+      invitee,
+      scheduledEvent: {
+        event_memberships: [{ user_email: " Closer@Agency.com ", user_name: "Sam Closer" }],
+      },
+    });
+    expect(row.host_email).toBe("closer@agency.com");
+    expect(row.host_name).toBe("Sam Closer");
+    const cols = tableColumnsFromMigrations("calls");
+    expect(["host_email", "host_name"].filter((k) => !cols.has(k))).toEqual([]);
+    // No host known: leave whatever an earlier delivery recorded.
+    const bare = calendlyBookingToCallRow({ orgId: "org", invitee, scheduledEvent: null });
+    expect("host_email" in bare).toBe(false);
+  });
 });
 
 describe("escapeLike", () => {

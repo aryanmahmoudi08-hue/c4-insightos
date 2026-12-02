@@ -64,7 +64,7 @@ export async function repCashReport(orgId: string, userId: string, from: string,
   const toISO = `${to}T23:59:59Z`;
 
   const [{ data: memberRows, error: mErr }, { data: payRows, error: pErr }] = await Promise.all([
-    db.from("team_members").select("id, name, role, user_id").eq("org_id", orgId),
+    db.from("team_members").select("id, name, role, user_id, calendar_email").eq("org_id", orgId),
     db
       .from("payments")
       .select(
@@ -107,12 +107,20 @@ export async function repCashReport(orgId: string, userId: string, from: string,
     inChunks<CreditCall>(leadIds, (ids) =>
       db
         .from("calls")
-        .select("id, lead_id, closed, scheduled_for, closer_name, setter_id")
+        .select("id, lead_id, closed, scheduled_for, closer_name, setter_id, host_email, host_name")
         .eq("org_id", orgId)
         .in("lead_id", ids),
     ),
-    inChunks<{ id: string; assigned_setter_id: string | null }>(leadIds, (ids) =>
-      db.from("leads").select("id, assigned_setter_id").eq("org_id", orgId).in("id", ids),
+    inChunks<{
+      id: string;
+      assigned_setter_id: string | null;
+      dm_setter_member_id: string | null;
+    }>(leadIds, (ids) =>
+      db
+        .from("leads")
+        .select("id, assigned_setter_id, dm_setter_member_id")
+        .eq("org_id", orgId)
+        .in("id", ids),
     ),
   ]);
   const credit = creditPayments({
@@ -120,6 +128,7 @@ export async function repCashReport(orgId: string, userId: string, from: string,
     clients,
     calls: dealCalls,
     leadSetter: Object.fromEntries(leads.map((l) => [l.id, l.assigned_setter_id])),
+    leadOwner: Object.fromEntries(leads.map((l) => [l.id, l.dm_setter_member_id])),
     members,
   });
 
@@ -182,6 +191,7 @@ export async function repCashReport(orgId: string, userId: string, from: string,
     reps: Object.values(credit.byMember),
     closers: reportedVsVerified(reportedByName, credit, members),
     unassigned,
+    via: credit.via,
     fxIncomplete,
   };
 }

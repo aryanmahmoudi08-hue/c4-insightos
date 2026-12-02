@@ -10,6 +10,14 @@ const members = [
   { id: "m-ava", name: "Ava Stone", role: "closer", user_id: "u-ava" },
   { id: "m-ben", name: "Ben Ray", role: "closer", user_id: null },
   { id: "m-sid", name: "Sid", role: "dm_setter", user_id: "u-sid" },
+  { id: "m-dee", name: "Dee", role: "dm_setter", user_id: "u-dee" },
+  {
+    id: "m-cal",
+    name: "Cal Host",
+    role: "closer",
+    user_id: null,
+    calendar_email: "cal@agency.com",
+  },
 ];
 const pay = (p: Partial<CreditPayment> & { id: string }): CreditPayment => ({
   amount_cents: 1000_00,
@@ -136,5 +144,95 @@ describe("reported vs verified", () => {
         gapCents: 300_00,
       },
     ]);
+  });
+});
+
+describe("automatic credit from the lead's email", () => {
+  const clients = [{ id: "k3", lead_id: "L3" }];
+
+  it("credits the setter who owns the lead through their link, ahead of the call's setter", () => {
+    const r = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k3", closer_member_id: "m-ava" })],
+      clients,
+      calls: [
+        {
+          id: "c3",
+          lead_id: "L3",
+          closed: true,
+          scheduled_for: "2026-11-01",
+          closer_name: null,
+          setter_id: "u-sid",
+        },
+      ],
+      leadOwner: { L3: "m-dee" },
+      members,
+    });
+    expect(r.byMember["m-dee"].setterCents).toBe(1000_00);
+    expect(r.byMember["m-sid"]).toBeUndefined();
+    expect(r.via.setter.link).toBe(1);
+  });
+
+  it("credits the closer whose calendar the call was booked on when no report names one", () => {
+    const call = {
+      id: "c3",
+      lead_id: "L3",
+      closed: false,
+      scheduled_for: "2026-11-01",
+      closer_name: null,
+      setter_id: null,
+      host_email: "CAL@agency.com",
+    };
+    const r = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k3" })],
+      clients,
+      calls: [call],
+      members,
+    });
+    expect(r.byMember["m-cal"].closerCents).toBe(1000_00);
+    expect(r.via.closer).toMatchObject({ calendar: 1, none: 0 });
+    expect(r.via.setter.none).toBe(1);
+  });
+
+  it("prefers the closer on the call report over the calendar (a handed-off call)", () => {
+    const r = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k3" })],
+      clients,
+      calls: [
+        {
+          id: "c3",
+          lead_id: "L3",
+          closed: true,
+          scheduled_for: "2026-11-01",
+          closer_name: "Ben Ray",
+          setter_id: null,
+          host_email: "cal@agency.com",
+        },
+      ],
+      members,
+    });
+    expect(r.byMember["m-ben"].closerCents).toBe(1000_00);
+    expect(r.byMember["m-cal"]).toBeUndefined();
+    expect(r.via.closer.report).toBe(1);
+  });
+
+  it("falls back to the host's name when no calendar email is set", () => {
+    const r = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k3" })],
+      clients,
+      calls: [
+        {
+          id: "c3",
+          lead_id: "L3",
+          closed: true,
+          scheduled_for: "2026-11-01",
+          closer_name: null,
+          setter_id: null,
+          host_email: "ava@elsewhere.com",
+          host_name: "Ava Stone",
+        },
+      ],
+      members,
+    });
+    expect(r.byMember["m-ava"].closerCents).toBe(1000_00);
   });
 });

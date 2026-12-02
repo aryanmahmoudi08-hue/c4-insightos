@@ -12,7 +12,7 @@ import { AlertTriangle, Check, Send, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
 import { useMoney } from "@/hooks/use-money";
-import { useRepCash } from "@/hooks/use-rep-cash";
+import { useRepCash, type RepCashReport } from "@/hooks/use-rep-cash";
 import { useRepRoster } from "@/hooks/use-rep-roster";
 import { KpiCard } from "@/components/kpi-card";
 import { LogPaymentDialog, RepSelect } from "@/components/log-payment-dialog";
@@ -326,6 +326,8 @@ export function RepCreditAdmin() {
         </Panel>
       </div>
 
+      {r?.via && <CreditRoutes via={r.via} />}
+
       <div className="metric-card overflow-hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-4 py-3">
           <div>
@@ -393,6 +395,82 @@ export function RepCreditAdmin() {
         </div>
       </div>
     </section>
+  );
+}
+
+const CLOSER_ROUTES = [
+  { key: "payment", label: "Named on the payment" },
+  { key: "report", label: "Their call report" },
+  { key: "calendar", label: "Booked on their calendar" },
+  { key: "none", label: "Not found" },
+] as const;
+const SETTER_ROUTES = [
+  { key: "payment", label: "Named on the payment" },
+  { key: "link", label: "Their link or claim" },
+  { key: "call", label: "Set the call" },
+  { key: "assigned", label: "Assigned the lead" },
+  { key: "none", label: "Not found" },
+] as const;
+const ROUTE_TONES = [
+  "bg-primary",
+  "bg-primary/70",
+  "bg-primary/45",
+  "bg-primary/25",
+  "bg-muted-foreground/25",
+];
+
+/** How each verified payment's closer and setter were found — so the numbers
+ *  can be trusted, and so gaps show where to fix them. */
+function CreditRoutes({ via }: { via: RepCashReport["via"] }) {
+  const rows = [
+    { title: "Closer", routes: CLOSER_ROUTES, counts: via.closer as Record<string, number> },
+    { title: "Setter", routes: SETTER_ROUTES, counts: via.setter as Record<string, number> },
+  ];
+  const total = Object.values(via.closer).reduce((s, n) => s + n, 0);
+  if (!total) return null;
+  return (
+    <div className="metric-card px-4 py-3">
+      <div className="text-sm font-medium">How credit was found</div>
+      <p className="text-xs text-muted-foreground">
+        For the {total} verified payment{total === 1 ? "" : "s"} in this range. The lead's email
+        ties each payment to its application and booking. A closer is found from the calendar only
+        when their calendar email is on the Team page.
+      </p>
+      <div className="mt-3 space-y-3">
+        {rows.map((row) => (
+          <div key={row.title} className="space-y-1.5">
+            <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {row.title}
+            </div>
+            <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+              {row.routes.map((route, i) =>
+                row.counts[route.key] ? (
+                  <div
+                    key={route.key}
+                    className={route.key === "none" ? ROUTE_TONES[4] : ROUTE_TONES[i]}
+                    style={{ width: `${(row.counts[route.key] / total) * 100}%` }}
+                  />
+                ) : null,
+              )}
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {row.routes.map((route, i) => (
+                <span key={route.key} className="inline-flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      route.key === "none" ? ROUTE_TONES[4] : ROUTE_TONES[i],
+                    )}
+                  />
+                  <span className="text-muted-foreground">{route.label}</span>
+                  <span className="tabular-nums">{row.counts[route.key] ?? 0}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

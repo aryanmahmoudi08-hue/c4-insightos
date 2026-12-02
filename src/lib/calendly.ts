@@ -68,6 +68,8 @@ export type CalendlyInvitee = {
   /** The number the invitee gave for SMS reminders, when the event asks. */
   text_reminder_number?: string | null;
   old_invitee?: string | null;
+  /** Webhook deliveries embed the scheduled event, hosts included. */
+  scheduled_event?: CalendlyScheduledEvent | null;
   new_invitee?: string | null;
   no_show?: unknown;
   /** Set on a canceled invitee: who cancelled, and the reason they typed. */
@@ -100,7 +102,18 @@ export type CalendlyScheduledEvent = {
   end_time?: string;
   status?: string;
   location?: { type?: string; join_url?: string; location?: string } | null;
+  /** Whose calendar it was booked on. Round-robin and collective events list
+   *  several; the first is the one Calendly assigned. */
+  event_memberships?: Array<{ user?: string; user_email?: string; user_name?: string }>;
 };
+
+/** The calendar a booking landed on — for crediting the closer. */
+export function calendlyHost(event: CalendlyScheduledEvent | null | undefined) {
+  const m = event?.event_memberships?.[0];
+  const email = m?.user_email?.trim().toLowerCase() || null;
+  const name = m?.user_name?.trim() || null;
+  return email || name ? { email, name } : null;
+}
 
 export const CALENDLY_HANDLED_EVENTS = ["invitee.created", "invitee.canceled"] as const;
 
@@ -158,6 +171,7 @@ export function calendlyBookingToCallRow(params: {
 }) {
   const { orgId, invitee, scheduledEvent, rescheduledFrom, leadId } = params;
   const t = invitee.tracking ?? null;
+  const host = calendlyHost(scheduledEvent) ?? calendlyHost(invitee.scheduled_event);
   return {
     org_id: orgId,
     source_connector: "calendly",
@@ -189,6 +203,10 @@ export function calendlyBookingToCallRow(params: {
     // Only set when known, so a retry that fails to resolve the lead does not
     // unlink a booking an earlier delivery already linked.
     ...(leadId ? { lead_id: leadId } : {}),
+    // The calendar it was booked on, matched to a closer when credit is
+    // worked out (rep-credit.ts). Only set when known, like the rest.
+    ...(host?.email ? { host_email: host.email } : {}),
+    ...(host?.name ? { host_name: host.name } : {}),
   };
 }
 

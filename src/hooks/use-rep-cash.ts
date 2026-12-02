@@ -16,6 +16,10 @@ function previewReport(): RepCashReport {
   return {
     verifiedCents: 61_500_00,
     fxIncomplete: false,
+    via: {
+      closer: { payment: 3, report: 8, calendar: 4, none: 2 },
+      setter: { payment: 1, link: 7, call: 2, assigned: 1, none: 6 },
+    },
     reps: [
       {
         memberId: sam.id,

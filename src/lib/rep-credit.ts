@@ -7,9 +7,13 @@
  *
  *   1. the closer/setter named on the payment (logged by hand, approved from
  *      a rep's submission, or assigned from the "Who sold this?" list)
- *   2. otherwise the deal's call: payment → client → lead → that lead's
- *      closed call (else latest call) → its closer, and its setter (or the
- *      lead's assigned setter)
+ *   2. otherwise follow the lead: payment → client (matched by email) → lead
+ *      → the lead's closed call (else latest call).
+ *        closer: the name on that call's report, else the calendar it was
+ *                booked on (Calendly host → a closer's calendar email/name)
+ *        setter: the setter who owns the lead (their tracked link, or a claim
+ *                they logged), else the call's setter, else the lead's
+ *                assigned setter
  *   3. otherwise nobody — the payment goes on the "Who sold this?" list
  *
  * Installments keep crediting the deal's original reps, so a rep's verified
@@ -22,6 +26,8 @@ export type CreditMember = {
   name: string;
   role: string;
   user_id: string | null;
+  /** The email on their booking calendar, when it isn't their login. */
+  calendar_email?: string | null;
 };
 
 export type CreditPayment = {
@@ -43,7 +49,15 @@ export type CreditCall = {
   scheduled_for: string | null;
   closer_name: string | null;
   setter_id: string | null;
+  /** The calendar it was booked on (Calendly host). */
+  host_email?: string | null;
+  host_name?: string | null;
 };
+
+/** How a payment's closer was found. */
+export type CloserVia = "payment" | "report" | "calendar" | "none";
+/** How a payment's setter was found. */
+export type SetterVia = "payment" | "link" | "call" | "assigned" | "none";
 
 export type RepCredit = {
   memberId: string;
@@ -62,6 +76,8 @@ export type CreditResult = {
   unassigned: string[];
   /** Total verified cash in the set, credited or not. */
   verifiedCents: number;
+  /** How many credited payments each route accounted for. */
+  via: { closer: Record<CloserVia, number>; setter: Record<SetterVia, number> };
 };
 
 const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
@@ -82,12 +98,20 @@ export function creditPayments(input: {
   calls: CreditCall[];
   /** lead id → the lead's assigned setter (an auth user id). */
   leadSetter?: Record<string, string | null>;
+  /** lead id → the setter who owns it through their link or a claim (a
+   *  team member id). */
+  leadOwner?: Record<string, string | null>;
   members: CreditMember[];
 }): CreditResult {
   const { payments, clients, calls, members } = input;
   const memberById = new Map(members.map((m) => [m.id, m]));
   const closerByName = new Map(
     members.filter((m) => m.role === "closer").map((m) => [norm(m.name), m]),
+  );
+  const closerByEmail = new Map(
+    members
+      .filter((m) => m.role === "closer" && m.calendar_email)
+      .map((m) => [norm(m.calendar_email), m]),
   );
   const memberByUser = new Map(
     members.filter((m) => m.user_id).map((m) => [m.user_id as string, m]),
@@ -119,6 +143,10 @@ export function creditPayments(input: {
 
   const unassigned: string[] = [];
   let verifiedCents = 0;
+  const via: CreditResult["via"] = {
+    closer: { payment: 0, report: 0, calendar: 0, none: 0 },
+    setter: { payment: 0, link: 0, call: 0, assigned: 0, none: 0 },
+  };
   for (const p of payments) {
     const amount = verifiedAmount(p);
     if (amount <= 0) continue;
@@ -127,23 +155,35 @@ export function creditPayments(input: {
     const call =
       (p.call_id && callById.get(p.call_id)) || (lead ? dealCallOfLead.get(lead) : undefined);
 
-    const closer = p.closer_member_id
-      ? memberById.get(p.closer_member_id)
-      : call?.closer_name
-        ? closerByName.get(norm(call.closer_name))
-        : undefined;
-    const setterUser = call?.setter_id ?? (lead ? input.leadSetter?.[lead] : null) ?? null;
-    const setter = p.setter_member_id
-      ? memberById.get(p.setter_member_id)
-      : setterUser
-        ? memberByUser.get(setterUser)
-        : undefined;
+    const [closer, closerVia] = ((): [CreditMember | undefined, CloserVia] => {
+      if (p.closer_member_id) return [memberById.get(p.closer_member_id), "payment"];
+      const reported = call?.closer_name ? closerByName.get(norm(call.closer_name)) : undefined;
+      if (reported) return [reported, "report"];
+      const host =
+        (call?.host_email && closerByEmail.get(norm(call.host_email))) ||
+        (call?.host_name && closerByName.get(norm(call.host_name))) ||
+        undefined;
+      return host ? [host, "calendar"] : [undefined, "none"];
+    })();
+
+    const [setter, setterVia] = ((): [CreditMember | undefined, SetterVia] => {
+      if (p.setter_member_id) return [memberById.get(p.setter_member_id), "payment"];
+      const owner = lead ? input.leadOwner?.[lead] : null;
+      if (owner && memberById.has(owner)) return [memberById.get(owner), "link"];
+      const callSetter = call?.setter_id ? memberByUser.get(call.setter_id) : undefined;
+      if (callSetter) return [callSetter, "call"];
+      const assignedUser = lead ? input.leadSetter?.[lead] : null;
+      const assigned = assignedUser ? memberByUser.get(assignedUser) : undefined;
+      return assigned ? [assigned, "assigned"] : [undefined, "none"];
+    })();
 
     if (closer) credit(closer, "closerCents", amount);
     else unassigned.push(p.id);
     if (setter) credit(setter, "setterCents", amount);
+    via.closer[closer ? closerVia : "none"] += 1;
+    via.setter[setter ? setterVia : "none"] += 1;
   }
-  return { byMember, unassigned, verifiedCents };
+  return { byMember, unassigned, verifiedCents, via };
 }
 
 export type ReportedVsVerified = {
