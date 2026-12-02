@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  normalizeProcessorKey,
   resolveProcessorLabel,
   resolvePaymentTypeLabel,
   resolvePlanStructure,
@@ -27,6 +28,30 @@ describe("resolveProcessorLabel", () => {
   });
   it("falls back to the raw value for an unrecognized processor", () => {
     expect(resolveProcessorLabel("square")).toBe("square");
+  });
+});
+
+describe("normalizeProcessorKey", () => {
+  it("keeps keys AscendOS stores", () => {
+    expect(normalizeProcessorKey("Stripe")).toBe("stripe");
+    expect(normalizeProcessorKey("venmo")).toBe("venmo");
+    expect(normalizeProcessorKey(" Zelle ")).toBe("zelle");
+  });
+  it("maps the names people actually type", () => {
+    expect(normalizeProcessorKey("Commas")).toBe("fanbasis");
+    expect(normalizeProcessorKey("Interac e-Transfer")).toBe("etransfer");
+    expect(normalizeProcessorKey("e-transfer")).toBe("etransfer");
+    expect(normalizeProcessorKey("BTC")).toBe("bitcoin");
+    expect(normalizeProcessorKey("ETH wallet")).toBe("ethereum");
+    expect(normalizeProcessorKey("SOL")).toBe("solana");
+    expect(normalizeProcessorKey("Bank wire")).toBe("wire");
+    expect(normalizeProcessorKey("wire")).toBe("wire");
+  });
+  it("returns null for anything unknown, so it is saved as other", () => {
+    expect(normalizeProcessorKey("stan")).toBeNull();
+    expect(normalizeProcessorKey("other")).toBeNull();
+    expect(normalizeProcessorKey("")).toBeNull();
+    expect(normalizeProcessorKey(null)).toBeNull();
   });
 });
 

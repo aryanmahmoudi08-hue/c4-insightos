@@ -11,6 +11,13 @@ export const PROCESSOR_KEYS = [
   "fanbasis",
   "whop",
   "stripe",
+  "venmo",
+  "zelle",
+  "etransfer",
+  "solana",
+  "ethereum",
+  "bitcoin",
+  "wire",
   "bank_transfer",
   "other",
 ] as const;
@@ -22,9 +29,51 @@ export const PROCESSOR_LABELS: Record<ProcessorKey, string> = {
   fanbasis: "Commas",
   whop: "Whop",
   stripe: "Stripe",
+  venmo: "Venmo",
+  zelle: "Zelle",
+  etransfer: "e-Transfer",
+  solana: "Solana wallet",
+  ethereum: "ETH wallet",
+  bitcoin: "BTC wallet",
+  wire: "Bank wire",
   bank_transfer: "Bank Transfer",
   other: "Other",
 };
+
+/** Other names people (and Zaps) use for the same rail. "fanbasis" is
+ *  Commas' old name and stays its stored key. */
+const PROCESSOR_ALIASES: Record<string, ProcessorKey> = {
+  commas: "fanbasis",
+  interac: "etransfer",
+  e_transfer: "etransfer",
+  interac_e_transfer: "etransfer",
+  sol: "solana",
+  solana_wallet: "solana",
+  eth: "ethereum",
+  eth_wallet: "ethereum",
+  ethereum_wallet: "ethereum",
+  btc: "bitcoin",
+  btc_wallet: "bitcoin",
+  bitcoin_wallet: "bitcoin",
+  bank: "bank_transfer",
+  bank_wire: "wire",
+  wire_transfer: "wire",
+};
+
+/** A free-text processor name (from a Zap, a form) as a stored key, or
+ *  null when it isn't one AscendOS knows — the caller saves that as
+ *  "other" and keeps the real name elsewhere. */
+export function normalizeProcessorKey(raw: string | null | undefined): ProcessorKey | null {
+  if (!raw) return null;
+  const k = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!k) return null;
+  if ((PROCESSOR_KEYS as readonly string[]).includes(k) && k !== "other") return k as ProcessorKey;
+  return PROCESSOR_ALIASES[k] ?? null;
+}
 
 /** Never processor-sourced (no live processor integration exists yet) — a
  * null value here honestly means "not logged", not "unknown processor". */

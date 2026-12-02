@@ -1,3 +1,4 @@
+import { normalizeProcessorKey } from "@/lib/payments-ledger";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { classifyTranscript } from "@/lib/analyze-content.server";
@@ -340,11 +341,11 @@ export const Route = createFileRoute("/api/public/ingest/$token")({
           } else if (event_type === "payment") {
             const v = paymentSchema.parse(data);
             const processor = v.processor.trim().toLowerCase();
-            // payments.processor only allows the processors AscendOS has
-            // handlers for; anything else (Stan) is saved as "other" with its
-            // real name in source_connector, which the message reads first.
-            const KNOWN = ["wise", "paypal", "fanbasis", "whop", "stripe", "bank_transfer"];
-            const dbProcessor = KNOWN.includes(processor) ? processor : "other";
+            // payments.processor only allows the processors AscendOS knows
+            // (aliases like "btc" or "interac" map onto them); anything else
+            // (Stan) is saved as "other" with its real name in
+            // source_connector, which the message reads first.
+            const dbProcessor = normalizeProcessorKey(processor) ?? "other";
             const amountCents = Math.round(v.amount * 100);
             const email = v.email?.trim().toLowerCase() || null;
             const parsedAt = v.collected_at ? new Date(v.collected_at) : null;
