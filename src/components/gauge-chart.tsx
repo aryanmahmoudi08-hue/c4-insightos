@@ -22,7 +22,6 @@ export function GaugeChart({
   const [x1, y1] = arcPoint(startAngle);
   const [x2, y2] = arcPoint(endAngle);
   const [bx2, by2] = arcPoint(0);
-  const largeArc = pct > 0.5 ? 1 : 0;
   return (
     <div className="flex flex-col items-center">
       <svg width={size} height={size / 2 + 14} viewBox={`0 0 ${size} ${size / 2 + 14}`}>
@@ -33,9 +32,12 @@ export function GaugeChart({
           strokeWidth={10}
           strokeLinecap="round"
         />
+        {/* Never the large-arc flag: the value sweeps at most 180°, so the
+            short arc is always the right one. Setting it past 50% sent the
+            arc the long way round, below the baseline and out of the card. */}
         {pct > 0 && (
           <path
-            d={`M ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2}`}
+            d={`M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`}
             fill="none"
             stroke={tone}
             strokeWidth={10}
