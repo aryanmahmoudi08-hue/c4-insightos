@@ -22,13 +22,16 @@ import {
 import {
   EMPTY_LAYOUT,
   parseLayout,
+  removeChart,
   resetPageOrder,
+  saveChart,
   setSectionOrder,
   toggleBand,
   toggleCard,
   toggleIntegration,
   type CardLayout,
 } from "@/lib/card-layout";
+import type { CustomChart } from "@/lib/custom-charts";
 
 type Ctx = {
   layout: CardLayout;
@@ -43,6 +46,9 @@ type Ctx = {
   reorderSection: (page: string, keys: string[]) => void;
   /** Back to the page's built-in card order. */
   resetOrder: (page: string) => void;
+  /** Adds a chart to a page, or updates one with the same id. */
+  saveChart: (chart: CustomChart) => void;
+  removeChart: (id: string) => void;
   /** Connected integrations by id (plus "payments" if any processor is). */
   connected: ReadonlySet<string>;
 };
@@ -141,6 +147,8 @@ export function CardLayoutProvider({ children }: { children: React.ReactNode }) 
     hideIntegration: (integration) => apply(toggleIntegration(layout, integration)),
     reorderSection: (page, keys) => apply(setSectionOrder(layout, page, keys)),
     resetOrder: (page) => apply(resetPageOrder(layout, page)),
+    saveChart: (chart) => apply(saveChart(layout, chart)),
+    removeChart: (id) => apply(removeChart(layout, id)),
     connected,
   };
   return <CardLayoutCtx.Provider value={value}>{children}</CardLayoutCtx.Provider>;

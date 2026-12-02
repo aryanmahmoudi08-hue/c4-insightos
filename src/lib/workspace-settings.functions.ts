@@ -158,6 +158,21 @@ const LayoutSettings = z.object({
   cardOrder: z
     .record(z.string().max(200), z.record(z.string().max(200), z.number().int().min(0).max(10_000)))
     .default({}),
+  /** Charts added to pages in Customize (custom-charts.ts). */
+  charts: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        page: z.string().max(200),
+        title: z.string().max(120),
+        type: z.enum(["bar", "pie", "line"]),
+        dataset: z.enum(["leads", "payments", "calls", "clients"]),
+        measure: z.string().max(40),
+        groupBy: z.string().max(40),
+      }),
+    )
+    .max(60)
+    .default([]),
 });
 
 /** The company's pages reps make links to (rep-links.ts). */

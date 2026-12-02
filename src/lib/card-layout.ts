@@ -18,7 +18,9 @@
  *                      `order`, so it works in any grid without each page
  *                      knowing about it; a card only moves within its own
  *                      section.
+ *   charts             charts added to pages in Customize (custom-charts.ts)
  */
+import { parseCharts, type CustomChart } from "@/lib/custom-charts";
 
 export type CardLayout = {
   hiddenCards: Record<string, string[]>;
@@ -26,6 +28,8 @@ export type CardLayout = {
   hiddenBands: Record<string, string[]>;
   hiddenIntegrations: string[];
   cardOrder: Record<string, Record<string, number>>;
+  /** Charts admins added to pages (custom-charts.ts). */
+  charts: CustomChart[];
 };
 
 export const EMPTY_LAYOUT: CardLayout = {
@@ -34,6 +38,7 @@ export const EMPTY_LAYOUT: CardLayout = {
   hiddenBands: {},
   hiddenIntegrations: [],
   cardOrder: {},
+  charts: [],
 };
 
 /** "Cash Collected (30D)" → "cash-collected-30d". */
@@ -216,5 +221,21 @@ export function parseLayout(raw: unknown): CardLayout {
         ),
       ]),
     ),
+    charts: parseCharts(o.charts),
   };
+}
+
+/** Adds a chart, or replaces the one with the same id. */
+export function saveChart(layout: CardLayout, chart: CustomChart): CardLayout {
+  const exists = layout.charts.some((c) => c.id === chart.id);
+  return {
+    ...layout,
+    charts: exists
+      ? layout.charts.map((c) => (c.id === chart.id ? chart : c))
+      : [...layout.charts, chart],
+  };
+}
+
+export function removeChart(layout: CardLayout, id: string): CardLayout {
+  return { ...layout, charts: layout.charts.filter((c) => c.id !== id) };
 }

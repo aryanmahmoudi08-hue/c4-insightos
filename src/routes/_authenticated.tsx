@@ -18,6 +18,7 @@ import { SidebarCollapsedProvider, useSidebarCollapsed } from "@/hooks/use-sideb
 import { LiveTicker } from "@/components/live-ticker";
 import { CommandPalette } from "@/components/command-palette";
 import { RouteAccessGate } from "@/components/resource-gate";
+import { CustomCharts } from "@/components/custom-charts";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated")({ component: AuthedLayout });
@@ -38,15 +39,11 @@ function AuthedLayout() {
   const orgQuery = useCurrentOrg();
 
   if (loading || !user) {
-    return (
-      <BrandLoader />
-    );
+    return <BrandLoader />;
   }
 
   if (orgQuery.isPending) {
-    return (
-      <BrandLoader />
-    );
+    return <BrandLoader />;
   }
 
   if (orgQuery.isError || !orgQuery.data?.org_id) {
@@ -107,6 +104,7 @@ function AuthedShell() {
         <LiveTicker />
         <RouteAccessGate>
           <Outlet />
+          <CustomCharts />
         </RouteAccessGate>
       </main>
       {showCallbackFab && <DialerCallbackFab orgId={orgId!} devBypass={devBypass} />}
