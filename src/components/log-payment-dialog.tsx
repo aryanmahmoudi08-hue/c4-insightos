@@ -33,6 +33,7 @@ import {
 } from "@/lib/payments-ledger";
 import { logPaymentFn } from "@/lib/manual-payments.functions";
 import { cn } from "@/lib/utils";
+import { useRepRoster, type RosterRep } from "@/hooks/use-rep-roster";
 
 const CURRENCIES = ["USD", "CAD", "EUR", "GBP"] as const;
 type Currency = (typeof CURRENCIES)[number];
@@ -64,6 +65,7 @@ export function LogPaymentDialog({
 }) {
   const qc = useQueryClient();
   const logPayment = useServerFn(logPaymentFn);
+  const roster = useRepRoster(orgId, devBypass);
   const sortedClients = useMemo(
     () => [...clients].sort((a, b) => a.full_name.localeCompare(b.full_name)),
     [clients],
@@ -79,6 +81,8 @@ export function LogPaymentDialog({
   const [failureReason, setFailureReason] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [closerId, setCloserId] = useState("");
+  const [setterId, setSetterId] = useState("");
   const [tried, setTried] = useState(false);
 
   const reset = () => {
@@ -92,6 +96,8 @@ export function LogPaymentDialog({
     setFailureReason("");
     setReference("");
     setNote("");
+    setCloserId("");
+    setSetterId("");
     setTried(false);
   };
 
@@ -124,6 +130,8 @@ export function LogPaymentDialog({
           failureReason: status === "failed" ? failureReason : undefined,
           reference: reference || undefined,
           note: note || undefined,
+          closerMemberId: closerId || null,
+          setterMemberId: setterId || null,
         },
       });
     },
@@ -323,6 +331,28 @@ export function LogPaymentDialog({
             )}
           </div>
 
+          <div className="grid grid-cols-2 gap-2">
+            <RepSelect
+              id="lp-closer"
+              label="Closer"
+              value={closerId}
+              onChange={setCloserId}
+              reps={roster.closers}
+            />
+            <RepSelect
+              id="lp-setter"
+              label="Setter"
+              value={setterId}
+              onChange={setSetterId}
+              reps={roster.setters}
+            />
+            {!roster.all.length && (
+              <p className="col-span-2 text-2xs text-muted-foreground">
+                No closers or setters on the team roster yet. Add them under Team.
+              </p>
+            )}
+          </div>
+
           <div className="grid gap-1.5">
             <Label htmlFor="lp-ref">Reference (optional)</Label>
             <Input
@@ -357,5 +387,41 @@ export function LogPaymentDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function RepSelect({
+  id,
+  label,
+  value,
+  onChange,
+  reps,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  reps: RosterRep[];
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || "none"} onValueChange={(v) => onChange(v === "none" ? "" : v)}>
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">Not set</SelectItem>
+          {reps.map((r) => (
+            <SelectItem key={r.id} value={r.id}>
+              {r.name}
+              {r.role === "inbound_dialer" && (
+                <span className="ml-1.5 text-2xs text-muted-foreground">dialer</span>
+              )}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

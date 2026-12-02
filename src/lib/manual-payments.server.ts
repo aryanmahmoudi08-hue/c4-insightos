@@ -6,6 +6,7 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { LogPaymentInput } from "./manual-payments.functions";
+import { SETTER_ROSTER_ROLES } from "./payments-ledger";
 import { resourcePermission } from "./resource-permission.server";
 
 export async function logManualPayment(input: LogPaymentInput, userId: string) {
@@ -18,11 +19,27 @@ export async function logManualPayment(input: LogPaymentInput, userId: string) {
 
   const { data: client } = await supabaseAdmin
     .from("clients")
-    .select("id")
+    .select("id, full_name, email")
     .eq("org_id", input.orgId)
     .eq("id", input.clientId)
     .maybeSingle();
   if (!client) throw new Error("That client isn't in this workspace.");
+
+  const closerMemberId = input.closerMemberId ?? null;
+  const setterMemberId = input.setterMemberId ?? null;
+  const repIds = [closerMemberId, setterMemberId].filter((x): x is string => !!x);
+  if (repIds.length) {
+    const { data: reps } = await supabaseAdmin
+      .from("team_members")
+      .select("id, role")
+      .eq("org_id", input.orgId)
+      .in("id", repIds);
+    const roleOf = new Map((reps ?? []).map((r) => [r.id, r.role]));
+    if (closerMemberId && roleOf.get(closerMemberId) !== "closer")
+      throw new Error("That closer isn't on this workspace's roster.");
+    if (setterMemberId && !SETTER_ROSTER_ROLES.includes(roleOf.get(setterMemberId) ?? ""))
+      throw new Error("That setter isn't on this workspace's roster.");
+  }
 
   // Noon UTC on the chosen day, so the date doesn't shift across time zones.
   const collectedAt = new Date(`${input.collectedOn}T12:00:00Z`);
@@ -67,8 +84,18 @@ export async function logManualPayment(input: LogPaymentInput, userId: string) {
       processor: input.processor,
       payment_type: input.paymentType,
       external_id: reference,
+      closer_member_id: closerMemberId,
+      setter_member_id: setterMemberId,
       failure_reason: input.status === "failed" ? input.failureReason || "Not recorded" : null,
-      raw: { via: "manual", logged_by: userId, note: input.note || null },
+      // email/name let the payment post find the buyer's lead, like a
+      // processor payment does.
+      raw: {
+        via: "manual",
+        logged_by: userId,
+        note: input.note || null,
+        email: client.email?.trim().toLowerCase() || null,
+        name: client.full_name || null,
+      },
     } as never)
     .select("id")
     .single();

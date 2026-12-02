@@ -355,3 +355,8 @@ export function parseAmountToCents(raw: string): number | null {
   const cents = Math.round(Number(s) * 100);
   return cents > 0 ? cents : null;
 }
+
+/** Roster (team_members) roles that set calls: DM setters and inbound
+ *  dialers. A payment's setter is one of these; its closer has role
+ *  "closer". */
+export const SETTER_ROSTER_ROLES: readonly string[] = ["dm_setter", "inbound_dialer"];

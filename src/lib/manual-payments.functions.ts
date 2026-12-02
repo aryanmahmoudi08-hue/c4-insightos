@@ -17,6 +17,9 @@ export const LogPaymentSchema = z.object({
   failureReason: z.string().trim().max(300).optional(),
   reference: z.string().trim().max(200).optional(),
   note: z.string().trim().max(1000).optional(),
+  /** team_members ids, from the roster. */
+  closerMemberId: z.string().uuid().nullable().optional(),
+  setterMemberId: z.string().uuid().nullable().optional(),
 });
 export type LogPaymentInput = z.infer<typeof LogPaymentSchema>;
 

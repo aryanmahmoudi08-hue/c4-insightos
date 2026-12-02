@@ -37,6 +37,7 @@ import { CollectedBreakdown } from "@/components/collected-breakdown";
 import { LogPaymentDialog } from "@/components/log-payment-dialog";
 import { Button } from "@/components/ui/button";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
+import { useRepRoster } from "@/hooks/use-rep-roster";
 import { ProcessorMark, ProcessorName } from "@/components/processor-logo";
 import {
   RecoveryQueuePanel,
@@ -128,7 +129,24 @@ type PaymentRow = {
   processor: string | null;
   payment_type: string | null;
   failure_reason: string | null;
+  /** Set on hand-logged payments (team_members ids). */
+  closer_member_id?: string | null;
+  setter_member_id?: string | null;
 };
+
+/** Who sold it, as logged on the payment. Processor payments don't carry
+ *  this; their reps are on the buyer's call. */
+function RepCell({ closer, setter }: { closer?: string; setter?: string }) {
+  if (!closer && !setter) return <span className="text-muted-foreground">—</span>;
+  return (
+    <div className="leading-tight">
+      <div>{closer ?? <span className="text-muted-foreground">No closer</span>}</div>
+      <div className="text-3xs text-muted-foreground">
+        {setter ? `Set by ${setter}` : "No setter"}
+      </div>
+    </div>
+  );
+}
 
 type LeadTierRow = { id: string; ticket_tier: string | null };
 type OfferTierRow = { key: string; label: string };
@@ -215,6 +233,7 @@ function PaymentsPage() {
   const { getPerm } = useResourcePermissions();
   const canLogPayments = getPerm("payments").can_edit;
   const [loggingPayment, setLoggingPayment] = useState(false);
+  const roster = useRepRoster(orgId, devBypass);
 
   const { data: clients = [] } = useQuery({
     queryKey: ["payments-clients", orgId, devBypass, demoMode],
@@ -282,7 +301,7 @@ function PaymentsPage() {
       const { data, error } = await (supabase as any)
         .from("payments")
         .select(
-          "id, client_id, amount_cents, status, collected_at, currency, processor, payment_type, failure_reason",
+          "id, client_id, amount_cents, status, collected_at, currency, processor, payment_type, failure_reason, closer_member_id, setter_member_id",
         )
         .eq("org_id", orgId!)
         .gte("collected_at", `${range.from}T00:00:00`)
@@ -1090,6 +1109,7 @@ function PaymentsPage() {
                   />
                 </th>
                 <th className="p-3 text-left">Plan</th>
+                <th className="p-3 text-left">Closer / setter</th>
               </tr>
             </thead>
             <tbody>
@@ -1138,11 +1158,17 @@ function PaymentsPage() {
                   <td className="p-3 text-xs text-muted-foreground">
                     {r.structure ? formatPlanStructure(r.structure, money) : "—"}
                   </td>
+                  <td className="p-3 text-xs">
+                    <RepCell
+                      closer={roster.nameOf(r.payment.closer_member_id)}
+                      setter={roster.nameOf(r.payment.setter_member_id)}
+                    />
+                  </td>
                 </tr>
               ))}
               {tableTotal === 0 && (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={9}>
                     <EmptyState
                       icon={<Banknote className="h-4 w-4" />}
                       title="No payments match the current filters"

@@ -39,6 +39,9 @@ type PaymentRow = {
   failure_reason: string | null;
   client_id: string | null;
   collected_at: string;
+  /** Set when the payment was logged by hand (team_members ids). */
+  closer_member_id: string | null;
+  setter_member_id: string | null;
   // Processors with no lead behind them (Stan through Zapier) send the
   // buyer's name and phone with the payment, so the message can still say
   // who paid.
@@ -56,7 +59,7 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
     const { data: p } = await db
       .from("payments")
       .select(
-        "id, status, processor, source_connector, amount_cents, currency, original_amount_cents, original_currency, failure_reason, client_id, collected_at, raw",
+        "id, status, processor, source_connector, amount_cents, currency, original_amount_cents, original_currency, failure_reason, client_id, collected_at, closer_member_id, setter_member_id, raw",
       )
       .eq("org_id", orgId)
       .eq("id", paymentId)
@@ -97,14 +100,18 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
     const progress = schedule.length ? paymentProgress(schedule) : null;
     // Who sold it and what the deal is worth: the buyer's most recent call
     // with a closer on it (the post-call report), and the setter on it.
+    // A hand-logged payment names its own closer and setter; those win.
     const sale = await saleFor(orgId, lead?.email ?? email);
+    const logged = await loggedReps(orgId, payment);
+    const closer =
+      logged.closer ?? (sale?.closerName ? { name: sale.closerName, userId: null } : null);
+    const setter =
+      logged.setter ?? (sale?.setterId ? { name: sale.setterName, userId: sale.setterId } : null);
     // Tag the closer and setter on the deal in Discord when their roster
     // entry has a Discord user; otherwise the message names them.
     const mentions = new Set<string>();
-    const closerTag = sale ? await repTag(orgId, { name: sale.closerName }, mentions) : null;
-    const setterTag = sale?.setterId
-      ? await repTag(orgId, { userId: sale.setterId, name: sale.setterName }, mentions)
-      : null;
+    const closerTag = closer ? await repTag(orgId, closer, mentions) : null;
+    const setterTag = setter ? await repTag(orgId, setter, mentions) : null;
     const buyer = {
       full_name: payment.raw?.name?.trim() || null,
       phone: payment.raw?.phone?.trim() || null,
@@ -156,8 +163,8 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
         payment_plan: c?.payment_plan ?? null,
         plan_progress: progress?.label ?? null,
         prior_successful_payments: prior,
-        closer_name: sale?.closerName ?? null,
-        setter_name: sale?.setterName ?? null,
+        closer_name: closer?.name ?? null,
+        setter_name: setter?.name ?? null,
         closer_tag: closerTag || null,
         setter_tag: setterTag || null,
         mention_user_ids: [...mentions],
@@ -172,6 +179,23 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
   } catch (err) {
     console.error("announcePayment:", err);
   }
+}
+
+/** The closer and setter recorded on the payment itself, from the roster. */
+async function loggedReps(orgId: string, payment: PaymentRow) {
+  const ids = [payment.closer_member_id, payment.setter_member_id].filter((x): x is string => !!x);
+  if (!ids.length) return { closer: null, setter: null };
+  const { data } = await db
+    .from("team_members")
+    .select("id, name, user_id")
+    .eq("org_id", orgId)
+    .in("id", ids);
+  const rows = (data ?? []) as { id: string; name: string; user_id: string | null }[];
+  const pick = (id: string | null) => {
+    const r = id ? rows.find((x) => x.id === id) : undefined;
+    return r ? { name: r.name, userId: r.user_id } : null;
+  };
+  return { closer: pick(payment.closer_member_id), setter: pick(payment.setter_member_id) };
 }
 
 /** The buyer's latest call with a closer on it: closer, setter, deal value. */

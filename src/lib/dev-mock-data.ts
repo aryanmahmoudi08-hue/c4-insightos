@@ -2027,6 +2027,8 @@ export function mockPayments() {
     // preview shows every processor mark.
     {
       id: "mock-payment-8",
+      closer_member_id: "00000000-0000-4000-8000-00000000c101",
+      setter_member_id: "00000000-0000-4000-8000-00000000d201",
       client_id: "mock-client-3",
       amount_cents: 40_000,
       status: "paid",
@@ -2060,6 +2062,8 @@ export function mockPayments() {
     },
     {
       id: "mock-payment-11",
+      closer_member_id: "00000000-0000-4000-8000-00000000c101",
+      setter_member_id: null,
       client_id: "mock-client-2",
       amount_cents: 300_000,
       status: "paid",
@@ -2071,6 +2075,8 @@ export function mockPayments() {
     },
     {
       id: "mock-payment-12",
+      closer_member_id: "00000000-0000-4000-8000-00000000c102",
+      setter_member_id: "00000000-0000-4000-8000-00000000d202",
       client_id: "mock-client-1",
       amount_cents: 80_000,
       status: "paid",
@@ -3046,4 +3052,14 @@ export function mockTypeformDefinition() {
     ["intro", "Thanks — we'll be in touch.", "statement"],
   ];
   return { fields: q.map(([ref, title, type], i) => ({ id: `f${i}`, ref, title, type })) };
+}
+
+/** Closer / setter roster (team_members) for Dev Bypass. */
+export function mockRepRoster() {
+  return [
+    { id: "00000000-0000-4000-8000-00000000c101", name: "Sam Ortiz", role: "closer" },
+    { id: "00000000-0000-4000-8000-00000000c102", name: "Riley Chen", role: "closer" },
+    { id: "00000000-0000-4000-8000-00000000d201", name: "Jordan Pike", role: "dm_setter" },
+    { id: "00000000-0000-4000-8000-00000000d202", name: "Alex Moreau", role: "inbound_dialer" },
+  ];
 }
