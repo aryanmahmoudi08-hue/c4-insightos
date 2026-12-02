@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
 import { useDemoMode } from "@/hooks/use-demo-mode";
@@ -34,7 +34,10 @@ import { EmptyState } from "@/components/empty-state";
 import { MetricDetailPanel, type DetailColumn } from "@/components/metric-detail-panel";
 import { MenteeRenewalPanel } from "@/components/mentee-renewal-panel";
 import { CollectedBreakdown } from "@/components/collected-breakdown";
-import { ProcessorName } from "@/components/processor-logo";
+import { LogPaymentDialog } from "@/components/log-payment-dialog";
+import { Button } from "@/components/ui/button";
+import { useResourcePermissions } from "@/hooks/use-resource-permission";
+import { ProcessorMark, ProcessorName } from "@/components/processor-logo";
 import {
   RecoveryQueuePanel,
   RECOVERY_ACTIONS,
@@ -52,8 +55,10 @@ import {
   CalendarClock,
   RefreshCw,
   CheckCircle2,
+  Plus,
 } from "lucide-react";
 import {
+  PROCESSOR_KEYS,
   resolveProcessorLabel,
   resolvePaymentTypeLabel,
   resolvePlanStructure,
@@ -169,7 +174,7 @@ function ChartHeaderFilter({
   label: string;
   value: string;
   onChange: (v: string) => void;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; icon?: ReactNode }[];
 }) {
   const selectedLabel = options.find((o) => o.value === value)?.label;
   return (
@@ -183,8 +188,15 @@ function ChartHeaderFilter({
       <SelectContent>
         <SelectItem value="all">All {label}</SelectItem>
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value} className="capitalize">
-            {o.label}
+          <SelectItem key={o.value} value={o.value} className={o.icon ? undefined : "capitalize"}>
+            {o.icon ? (
+              <span className="inline-flex items-center gap-2">
+                {o.icon}
+                {o.label}
+              </span>
+            ) : (
+              o.label
+            )}
           </SelectItem>
         ))}
       </SelectContent>
@@ -200,6 +212,9 @@ function PaymentsPage() {
   const { range } = useDateRange();
   const money = useMoney();
   const { client: clientSearchParam, q: initialQuery } = Route.useSearch();
+  const { getPerm } = useResourcePermissions();
+  const canLogPayments = getPerm("payments").can_edit;
+  const [loggingPayment, setLoggingPayment] = useState(false);
 
   const { data: clients = [] } = useQuery({
     queryKey: ["payments-clients", orgId, devBypass, demoMode],
@@ -532,11 +547,18 @@ function PaymentsPage() {
     const keys = new Set(ledgerRows.map((r) => r.tierKey).filter((k): k is string => !!k));
     return Array.from(keys).map((k) => ({ value: k, label: defaultTierLabel(k, tierLabels) }));
   }, [ledgerRows, tierLabels]);
+  // Every processor AscendOS knows, with its logo — not only the ones that
+  // happen to have payments yet — plus any older value still in the data.
   const processorOptions = useMemo(() => {
-    const keys = new Set(
-      ledgerRows.map((r) => r.payment.processor).filter((k): k is string => !!k),
-    );
-    return Array.from(keys).map((k) => ({ value: k, label: resolveProcessorLabel(k) }));
+    const keys: string[] = [...PROCESSOR_KEYS];
+    for (const r of ledgerRows)
+      if (r.payment.processor && !keys.includes(r.payment.processor))
+        keys.push(r.payment.processor);
+    return keys.map((k) => ({
+      value: k,
+      label: resolveProcessorLabel(k),
+      icon: <ProcessorMark processor={k} size={16} />,
+    }));
   }, [ledgerRows]);
   const statusOptions = useMemo(() => {
     const keys = new Set(ledgerRows.map((r) => r.payment.status));
@@ -1006,8 +1028,15 @@ function PaymentsPage() {
             the stat row, not buried under analytics. */}
         <GlassTableShell
           toolbar={
-            <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Payment ledger · one row per real payment
+            <div className="flex w-full items-center justify-between gap-2">
+              <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Payment ledger · one row per real payment
+              </div>
+              {canLogPayments && (
+                <Button size="sm" variant="outline" onClick={() => setLoggingPayment(true)}>
+                  <Plus className="h-3.5 w-3.5" /> Log payment
+                </Button>
+              )}
             </div>
           }
           footer={
@@ -1256,6 +1285,15 @@ function PaymentsPage() {
             { key: "tier", label: "Ticket tier", rows: tierTotals },
             { key: "plan", label: "PIF vs. plan", rows: classificationTotals },
           ]}
+        />
+
+        <LogPaymentDialog
+          open={loggingPayment}
+          onOpenChange={setLoggingPayment}
+          orgId={orgId}
+          clients={clients}
+          devBypass={devBypass}
+          defaultClientId={clientSearchParam}
         />
 
         <MenteeRenewalPanel openClientId={clientSearchParam} initialQuery={initialQuery} />

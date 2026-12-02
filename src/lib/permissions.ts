@@ -585,3 +585,23 @@ export const PRESETS = [
   { key: "view", label: "View only", apply: () => ({ can_view: true, can_edit: false }) },
   { key: "none", label: "No access", apply: () => ({ can_view: false, can_edit: false }) },
 ] as const;
+
+/**
+ * Someone's effective permission on a resource, the same way the app's
+ * Access Control resolves it: a per-member override wins, otherwise each of
+ * their roles' explicit row (or that role's default), unioned. Shared by
+ * the client hook and server-side checks so the two can't disagree.
+ */
+export function effectivePerm(
+  roles: readonly string[],
+  resource: string,
+  memberOverride: { can_view: boolean; can_edit: boolean } | null,
+  roleRows: readonly { role: string; resource: string; can_view: boolean; can_edit: boolean }[],
+): { can_view: boolean; can_edit: boolean } {
+  if (memberOverride)
+    return { can_view: memberOverride.can_view, can_edit: memberOverride.can_edit };
+  return unionPerm(roles, (r) => {
+    const row = roleRows.find((x) => x.role === r && x.resource === resource);
+    return row ? { can_view: row.can_view, can_edit: row.can_edit } : defaultPerm(r, resource);
+  });
+}

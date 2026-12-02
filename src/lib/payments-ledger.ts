@@ -347,3 +347,11 @@ export function groupByDealClassification(
     (r) => r.amount_cents,
   );
 }
+
+/** "1,250.50" / "$1250" → 125050 cents, or null if it isn't an amount. */
+export function parseAmountToCents(raw: string): number | null {
+  const s = raw.replace(/[\s,$€£]/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  const cents = Math.round(Number(s) * 100);
+  return cents > 0 ? cents : null;
+}

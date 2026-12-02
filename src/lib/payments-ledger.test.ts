@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseAmountToCents,
   normalizeProcessorKey,
   resolveProcessorLabel,
   resolvePaymentTypeLabel,
@@ -302,5 +303,20 @@ describe("ticketTierFromDeal", () => {
 
   it("treats a null contract value on a PIF deal as low ticket", () => {
     expect(ticketTierFromDeal("pif", null)).toBe("low");
+  });
+});
+
+describe("parseAmountToCents", () => {
+  it("reads what people type", () => {
+    expect(parseAmountToCents("1250")).toBe(125000);
+    expect(parseAmountToCents("1,250.50")).toBe(125050);
+    expect(parseAmountToCents("$ 99.9")).toBe(9990);
+  });
+  it("rejects anything that isn't a positive amount", () => {
+    expect(parseAmountToCents("")).toBeNull();
+    expect(parseAmountToCents("0")).toBeNull();
+    expect(parseAmountToCents("12.345")).toBeNull();
+    expect(parseAmountToCents("-5")).toBeNull();
+    expect(parseAmountToCents("abc")).toBeNull();
   });
 });
