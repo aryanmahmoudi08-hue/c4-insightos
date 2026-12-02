@@ -1495,7 +1495,7 @@ function precallProgress(p: Record<string, unknown>, tz: string | null): Body {
 }
 
 const PROCESSOR_LABELS: Record<string, string> = {
-  fanbasis: "Commas (Fanbasis)",
+  fanbasis: "Commas",
   whop: "Whop",
   stripe: "Stripe",
   paypal: "PayPal",

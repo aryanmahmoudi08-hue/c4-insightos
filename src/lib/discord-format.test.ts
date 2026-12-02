@@ -395,7 +395,7 @@ describe("payment messages", () => {
     ].map((l) => msg.content.indexOf(`\n${l}:`));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    expect(msg.content).toContain("Processor: Commas (Fanbasis)");
+    expect(msg.content).toContain("Processor: Commas");
     expect(msg.content).toContain("Product: Career AI Accelerator");
     expect(msg.content).toContain("Attempt #: 2");
     expect(msg.content).toContain("(<https://app/leads?leadId=L1>)");

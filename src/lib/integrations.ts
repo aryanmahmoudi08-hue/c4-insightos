@@ -117,11 +117,11 @@ export const INTEGRATION_GROUPS: { group: string; blurb: string; items: Integrat
       {
         id: "fanbasis",
         brand: "#12B981",
-        name: "Fanbasis (Commas)",
+        name: "Commas",
         kind: "webhook",
         feeds: "Payments and payment-plan installments.",
         landsOn: "Payments",
-        setup: "Add the webhook URL on this page in Fanbasis, then paste its secret_key back.",
+        setup: "Add the webhook URL on this page in Commas, then paste its secret_key back.",
       },
       {
         id: "paypal",

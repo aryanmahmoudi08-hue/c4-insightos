@@ -6,9 +6,10 @@ import { cn } from "@/lib/utils";
  * A payment processor's mark, as a small brand-coloured tile.
  *
  * Stripe, PayPal and Wise use their real marks — the paths come from Simple
- * Icons (CC0), which is the canonical source for them. Whop and Fanbasis are
- * not in that set, so they get a monogram in their own brand colour rather
- * than a guessed-at redraw of their logo.
+ * Icons (CC0), which is the canonical source for them. Whop and Commas
+ * (formerly Fanbasis, still stored under the key "fanbasis") are not in that
+ * set, so they get a monogram in their own brand colour rather than a
+ * guessed-at redraw of their logo.
  */
 type Mark =
   | { kind: "path"; bg: string; fg: string; d: string }
@@ -34,7 +35,7 @@ const MARKS: Record<string, Mark> = {
     d: "M6.488 7.469 0 15.05h11.585l1.301-3.576H7.922l3.033-3.507.01-.092L8.993 4.48h8.873l-6.878 18.925h4.706L24 .595H2.543l3.945 6.874Z",
   },
   whop: { kind: "letter", bg: "#FF6243", fg: "#FFFFFF", letter: "W" },
-  fanbasis: { kind: "letter", bg: "#12B981", fg: "#FFFFFF", letter: "F" },
+  fanbasis: { kind: "letter", bg: "#12B981", fg: "#FFFFFF", letter: "C" },
 };
 
 export function hasProcessorMark(processor: string | null | undefined): boolean {

@@ -40,13 +40,13 @@ export const Route = createFileRoute("/api/public/fanbasis")({
           return Response.json({ error: "Lookup failed" }, { status: 500 });
         }
         if (!connection)
-          return Response.json({ error: "Unknown Fanbasis/Commas connection" }, { status: 404 });
+          return Response.json({ error: "Unknown Commas connection" }, { status: 404 });
 
         const body = await request.text();
         const config = (connection.config ?? {}) as Record<string, unknown>;
         const secret = typeof config.webhookSecret === "string" ? config.webhookSecret : "";
         if (!verifyFanbasisSignature(body, secret, request.headers.get("x-webhook-signature"))) {
-          return Response.json({ error: "Invalid Fanbasis/Commas signature" }, { status: 401 });
+          return Response.json({ error: "Invalid Commas signature" }, { status: 401 });
         }
 
         const event = JSON.parse(body);

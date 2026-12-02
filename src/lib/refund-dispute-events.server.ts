@@ -3,7 +3,7 @@
  * announced to #refunds-disputes.
  *
  * Every payment handler used to record only "paid" and "failed", so a refund
- * or a chargeback never reached AscendOS. The Whop, Fanbasis/Commas, Stripe
+ * or a chargeback never reached AscendOS. The Whop, Commas (formerly Fanbasis), Stripe
  * and PayPal webhooks, and the Zapier ingest (Stan, or any processor without
  * a webhook), now map their event to a RefundDisputeInput and call
  * recordRefundOrDispute.

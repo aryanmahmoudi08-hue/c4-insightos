@@ -54,7 +54,7 @@ give you the secret only *after* you create the webhook.
   automatic ticket-tier classification.
 - **Calendly** — booked calls, cancellations and reschedules land on the Team
   Calendar with the UTMs the invitee arrived on.
-- **Stripe / Whop / Fanbasis / Wise / PayPal** — payments land in the ledger.
+- **Stripe / Whop / Commas (formerly Fanbasis; connector id `fanbasis`) / Wise / PayPal** — payments land in the ledger.
 - **Zapier / Discord** — outbound. Real app events fan out to a Zap or a channel.
 
 Two ordering traps worth knowing:

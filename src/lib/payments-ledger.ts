@@ -19,7 +19,7 @@ export type ProcessorKey = (typeof PROCESSOR_KEYS)[number];
 export const PROCESSOR_LABELS: Record<ProcessorKey, string> = {
   wise: "Wise",
   paypal: "PayPal",
-  fanbasis: "Fanbasis",
+  fanbasis: "Commas",
   whop: "Whop",
   stripe: "Stripe",
   bank_transfer: "Bank Transfer",

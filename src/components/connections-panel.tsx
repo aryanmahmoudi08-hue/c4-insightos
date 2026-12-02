@@ -357,7 +357,7 @@ const CONNECTOR_COPY: Record<string, { name: string; blurb: string; steps: strin
     ],
   },
   fanbasis: {
-    name: "Fanbasis (Commas)",
+    name: "Commas",
     blurb:
       "Every successful (or failed) installment payment lands as a real payment record — this is the processor most coaching businesses run payment plans through.",
     steps: [

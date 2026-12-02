@@ -2,7 +2,7 @@
  * Announce a payment a processor just reported — collected or failed — on
  * the event bus and to its Discord channels.
  *
- * Every payment handler (Fanbasis/Commas, Whop, Stripe, PayPal, Wise) wrote
+ * Every payment handler (Commas, formerly Fanbasis; Whop, Stripe, PayPal, Wise) wrote
  * a payment.failed row to the event log but only ever dispatched
  * payment.collected, so a failure could never reach a subscription and
  * #payments-failed could only be fed from Zapier. Both now go out through

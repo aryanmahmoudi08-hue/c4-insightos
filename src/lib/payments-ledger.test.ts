@@ -19,7 +19,7 @@ const money = (cents: number) => `$${(cents / 100).toLocaleString()}`;
 describe("resolveProcessorLabel", () => {
   it("returns a friendly label for a known processor", () => {
     expect(resolveProcessorLabel("whop")).toBe("Whop");
-    expect(resolveProcessorLabel("fanbasis")).toBe("Fanbasis");
+    expect(resolveProcessorLabel("fanbasis")).toBe("Commas");
   });
   it("is honest about unlogged payments, never guessing", () => {
     expect(resolveProcessorLabel(null)).toBe("Not logged");
