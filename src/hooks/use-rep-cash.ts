@@ -18,7 +18,7 @@ function previewReport(): RepCashReport {
     fxIncomplete: false,
     via: {
       closer: { payment: 3, report: 8, calendar: 4, none: 2 },
-      setter: { payment: 1, link: 7, call: 2, assigned: 1, none: 6 },
+      setter: { payment: 1, report: 6, link: 2, call: 1, assigned: 1, none: 6 },
     },
     reps: [
       {

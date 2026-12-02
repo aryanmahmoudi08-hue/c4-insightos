@@ -406,6 +406,7 @@ const CLOSER_ROUTES = [
 ] as const;
 const SETTER_ROUTES = [
   { key: "payment", label: "Named on the payment" },
+  { key: "report", label: "Closer's call report" },
   { key: "link", label: "Their link or claim" },
   { key: "call", label: "Set the call" },
   { key: "assigned", label: "Assigned the lead" },
@@ -413,6 +414,7 @@ const SETTER_ROUTES = [
 ] as const;
 const ROUTE_TONES = [
   "bg-primary",
+  "bg-primary/85",
   "bg-primary/70",
   "bg-primary/45",
   "bg-primary/25",
@@ -447,7 +449,9 @@ function CreditRoutes({ via }: { via: RepCashReport["via"] }) {
                 row.counts[route.key] ? (
                   <div
                     key={route.key}
-                    className={route.key === "none" ? ROUTE_TONES[4] : ROUTE_TONES[i]}
+                    className={
+                      route.key === "none" ? ROUTE_TONES[ROUTE_TONES.length - 1] : ROUTE_TONES[i]
+                    }
                     style={{ width: `${(row.counts[route.key] / total) * 100}%` }}
                   />
                 ) : null,
@@ -459,7 +463,7 @@ function CreditRoutes({ via }: { via: RepCashReport["via"] }) {
                   <span
                     className={cn(
                       "h-2 w-2 rounded-full",
-                      route.key === "none" ? ROUTE_TONES[4] : ROUTE_TONES[i],
+                      route.key === "none" ? ROUTE_TONES[ROUTE_TONES.length - 1] : ROUTE_TONES[i],
                     )}
                   />
                   <span className="text-muted-foreground">{route.label}</span>

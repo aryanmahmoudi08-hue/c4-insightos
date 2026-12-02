@@ -98,18 +98,36 @@ export async function repCashReport(orgId: string, userId: string, from: string,
     refundedBy.set(r.payment_id, (refundedBy.get(r.payment_id) ?? 0) + (r.amount_cents ?? 0));
   for (const p of payments) p.refunded_cents = refundedBy.get(p.id) ?? 0;
 
-  const clients = await inChunks<{ id: string; lead_id: string | null; full_name: string | null }>(
+  const clients = await inChunks<{
+    id: string;
+    lead_id: string | null;
+    full_name: string | null;
+    email: string | null;
+  }>(
     payments.map((p) => p.client_id).filter((x): x is string => !!x),
-    (ids) => db.from("clients").select("id, lead_id, full_name").eq("org_id", orgId).in("id", ids),
+    (ids) =>
+      db.from("clients").select("id, lead_id, full_name, email").eq("org_id", orgId).in("id", ids),
   );
+  // Call reports carry the lead's email even when no lead was picked.
+  // Matched case-insensitively in rep-credit.ts; fetched as stored and
+  // lower-cased, which covers how emails are typed in practice.
+  const clientEmails = [
+    ...new Set(
+      clients.flatMap((c) => {
+        const e = c.email?.trim();
+        return e ? [e, e.toLowerCase()] : [];
+      }),
+    ),
+  ];
   const leadIds = clients.map((c) => c.lead_id).filter((x): x is string => !!x);
-  const [dealCalls, leads] = await Promise.all([
+  const CALL_COLS =
+    "id, lead_id, lead_email, closed, scheduled_for, closer_name, setter_id, setter_member_id, self_booked, host_email, host_name";
+  const [callsByLead, callsByEmail, leads] = await Promise.all([
     inChunks<CreditCall>(leadIds, (ids) =>
-      db
-        .from("calls")
-        .select("id, lead_id, closed, scheduled_for, closer_name, setter_id, host_email, host_name")
-        .eq("org_id", orgId)
-        .in("lead_id", ids),
+      db.from("calls").select(CALL_COLS).eq("org_id", orgId).in("lead_id", ids),
+    ),
+    inChunks<CreditCall>(clientEmails, (emails) =>
+      db.from("calls").select(CALL_COLS).eq("org_id", orgId).in("lead_email", emails),
     ),
     inChunks<{
       id: string;
@@ -123,6 +141,7 @@ export async function repCashReport(orgId: string, userId: string, from: string,
         .in("id", ids),
     ),
   ]);
+  const dealCalls = [...new Map([...callsByLead, ...callsByEmail].map((c) => [c.id, c])).values()];
   const credit = creditPayments({
     payments,
     clients,

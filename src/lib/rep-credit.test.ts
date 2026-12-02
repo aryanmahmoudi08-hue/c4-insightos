@@ -236,3 +236,72 @@ describe("automatic credit from the lead's email", () => {
     expect(r.byMember["m-ava"].closerCents).toBe(1000_00);
   });
 });
+
+describe('"Who set this call?" on the closer\'s report', () => {
+  const report = {
+    id: "r1",
+    lead_id: null,
+    lead_email: "Buyer@Mail.com",
+    closed: true,
+    scheduled_for: "2026-11-20",
+    closer_name: "Ava Stone",
+    setter_id: "u-sid",
+  };
+  const clients = [{ id: "k9", lead_id: "L9", email: "buyer@mail.com" }];
+
+  it("finds a report that only has the lead's email, and credits the setter the closer named", () => {
+    const r = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k9" })],
+      clients,
+      calls: [{ ...report, setter_member_id: "m-dee" }],
+      leadOwner: { L9: "m-sid" },
+      members,
+    });
+    expect(r.byMember["m-ava"].closerCents).toBe(1000_00);
+    expect(r.byMember["m-dee"].setterCents).toBe(1000_00);
+    expect(r.byMember["m-sid"]).toBeUndefined();
+    expect(r.via.setter.report).toBe(1);
+  });
+
+  it("'booked themselves' credits no setter, unless a setter's link brought the lead in", () => {
+    const selfBooked = { ...report, self_booked: true };
+    const none = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k9" })],
+      clients,
+      calls: [selfBooked],
+      members,
+    });
+    expect(none.byMember["m-sid"]).toBeUndefined();
+    expect(none.via.setter.none).toBe(1);
+
+    const viaLink = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k9" })],
+      clients,
+      calls: [selfBooked],
+      leadOwner: { L9: "m-dee" },
+      members,
+    });
+    expect(viaLink.byMember["m-dee"].setterCents).toBe(1000_00);
+  });
+
+  it("prefers the closed call when the lead and the email point at different calls", () => {
+    const r = creditPayments({
+      payments: [pay({ id: "p1", client_id: "k9" })],
+      clients,
+      calls: [
+        {
+          id: "early",
+          lead_id: "L9",
+          closed: false,
+          scheduled_for: "2026-11-01",
+          closer_name: "Ben Ray",
+          setter_id: null,
+        },
+        report,
+      ],
+      members,
+    });
+    expect(r.byMember["m-ava"].closerCents).toBe(1000_00);
+    expect(r.byMember["m-ben"]).toBeUndefined();
+  });
+});

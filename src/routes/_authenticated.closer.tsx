@@ -151,6 +151,7 @@ import {
 import { actualFromCalls, sliceCallsToWindow, type CallActualRow } from "@/lib/rep-kpi-actuals";
 import { useMoney } from "@/hooks/use-money";
 import { VerifiedCashStrip } from "@/components/rep-cash";
+import { useRepRoster } from "@/hooks/use-rep-roster";
 import { ChartTooltip } from "@/components/chart-tooltip";
 
 export const Route = createFileRoute("/_authenticated/closer")({ component: Closer });
@@ -337,6 +338,9 @@ const STATUS_TONE_KEY: Record<string, ChipTone> = {
  * honest state a real call without that data already shows — never
  * invented to look more complete than the fixture actually is.
  */
+/** "Who set this call?" — the lead booked themselves. */
+const SELF_BOOKED = "self_booked";
+
 function demoCloserCalls(from: string, to: string) {
   const demo = buildDemoCoreDataset();
   const leadById = new Map(demo.leads.map((l) => [l.id, l]));
@@ -390,6 +394,8 @@ function Closer() {
   const { data: org } = useCurrentOrg();
   const orgId = org?.org_id;
   const { devBypass } = useAuth();
+  // Setters and dialers for "Who set this call?" on the call report.
+  const rosterForm = useRepRoster(orgId, devBypass);
   const commissions = useCommissions();
   const { demoMode } = useDemoMode();
   const qc = useQueryClient();
@@ -2167,11 +2173,19 @@ function Closer() {
           .maybeSingle();
         closerId = (teamMember as { user_id: string | null } | null)?.user_id ?? null;
       }
+      // Who set it: a DM setter or dialer from the roster, or nobody (the
+      // lead booked themselves). Their payments are credited from this.
+      const setBy = String(f.get("set_by") || "");
+      const setterMember =
+        setBy && setBy !== SELF_BOOKED ? rosterForm.all.find((r) => r.id === setBy) : undefined;
       const payload = {
         org_id: orgId!,
         lead_id: (f.get("lead_id") as string) || null,
         closer_name: closerName,
         closer_id: closerId,
+        setter_member_id: setterMember?.id ?? null,
+        self_booked: setBy === SELF_BOOKED,
+        ...(setterMember?.user_id ? { setter_id: setterMember.user_id } : {}),
         lead_email: String(f.get("lead_email") || "") || null,
         status,
         scheduled_for: f.get("date_of_call")
@@ -2204,9 +2218,10 @@ function Closer() {
       };
       const { data: callRow, error } = await supabase
         .from("calls")
-        .insert(payload)
+        // setter_member_id / self_booked are ahead of the generated types
+        .insert(payload as never)
         .select("id")
-        .single();
+        .single<{ id: string }>();
       if (error) throw error;
       if (callRow?.id) {
         await captureCallLifecycle({ data: { callId: callRow.id } });
@@ -2440,6 +2455,24 @@ function Closer() {
                     <Label>Closer name</Label>
                     <TeamMemberPicker role="closer" name="closer_name" required />
                   </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="set_by">Who set this call?</Label>
+                    <Select name="set_by" required>
+                      <SelectTrigger id="set_by">
+                        <SelectValue placeholder="Pick the setter or dialer" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {rosterForm.setters.map((r) => (
+                          <SelectItem key={r.id} value={r.id}>
+                            {r.name} · {r.role === "inbound_dialer" ? "Dialer" : "DM setter"}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value={SELF_BOOKED}>Nobody, they booked themselves</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Date of call</Label>
                     <Input
