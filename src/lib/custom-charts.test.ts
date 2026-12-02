@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_SLICES,
   aggregateChart,
+  aggregateTable,
   chartTypesFor,
   describeChart,
   normalizeChart,
@@ -111,11 +112,12 @@ describe("chart settings", () => {
     dataset: "payments",
     measure: "cash",
     groupBy: "processor",
+    columns: ["cash"],
   };
 
-  it("only offers pie for categories and line for time", () => {
-    expect(chartTypesFor("time")).toEqual(["bar", "line"]);
-    expect(chartTypesFor("processor")).toEqual(["bar", "pie"]);
+  it("only offers pie for categories and line for time; tables for both", () => {
+    expect(chartTypesFor("time")).toEqual(["bar", "line", "table"]);
+    expect(chartTypesFor("processor")).toEqual(["bar", "pie", "table"]);
     expect(normalizeChart({ ...base, groupBy: "time" }).type).toBe("bar");
   });
 
@@ -133,5 +135,57 @@ describe("chart settings", () => {
   it("drops stored charts it can't read", () => {
     expect(parseCharts([base, { id: "x", page: "/", dataset: "nope" }, null, "x"])).toEqual([base]);
     expect(parseCharts(undefined)).toEqual([]);
+  });
+});
+
+describe("tables", () => {
+  it("puts one row per closer with several columns and a total", () => {
+    const rows = [
+      { closer_name: "Ava", showed: true, closed: true, cash_collected_cents: 500_00 },
+      { closer_name: "Ava", showed: true, closed: false, cash_collected_cents: 0 },
+      { closer_name: "Ben", showed: false, closed: false, cash_collected_cents: 0 },
+    ];
+    const t = aggregateTable(
+      rows,
+      {
+        dataset: "calls",
+        groupBy: "closer",
+        measure: "count",
+        columns: ["count", "closes", "cash"],
+      },
+      range,
+    );
+    expect(t.columns.map((c) => c.key)).toEqual(["count", "closes", "cash"]);
+    expect(t.rows).toEqual([
+      { label: "Ava", values: [2, 1, 500_00] },
+      { label: "Ben", values: [1, 0, 0] },
+    ]);
+    expect(t.totals).toEqual([3, 1, 500_00]);
+  });
+
+  it("lists time periods newest first, including empty ones", () => {
+    const t = aggregateTable(
+      [{ created_at: "2026-11-02T10:00:00Z" }],
+      { dataset: "leads", groupBy: "time", measure: "count", columns: ["count"] },
+      { from: "2026-11-01", to: "2026-11-03" },
+    );
+    expect(t.rows.map((r) => r.label)).toEqual(["2026-11-03", "2026-11-02", "2026-11-01"]);
+    expect(t.rows.map((r) => r.values[0])).toEqual([0, 1, 0]);
+    expect(t.grain).toBe("day");
+  });
+
+  it("keeps a table's columns valid for its data", () => {
+    const c = normalizeChart({
+      id: "t",
+      page: "/",
+      title: "",
+      type: "table",
+      dataset: "leads",
+      measure: "cash",
+      groupBy: "source",
+      columns: ["cash", "count", "count"],
+    });
+    expect(c.columns).toEqual(["count"]);
+    expect(describeChart(c)).toBe("Leads by source");
   });
 });

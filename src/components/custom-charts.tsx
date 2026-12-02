@@ -22,6 +22,8 @@ import {
 } from "recharts";
 import {
   BarChart3,
+  Check,
+  Table2,
   LineChart as LineIcon,
   Pencil,
   PieChart as PieIcon,
@@ -58,6 +60,8 @@ import {
   DATASETS,
   DATASET_KEYS,
   aggregateChart,
+  aggregateTable,
+  MAX_COLUMNS,
   chartTypesFor,
   describeChart,
   formatBucket,
@@ -75,8 +79,14 @@ const TYPE_ICON: Record<ChartType, typeof BarChart3> = {
   bar: BarChart3,
   pie: PieIcon,
   line: LineIcon,
+  table: Table2,
 };
-const TYPE_LABEL: Record<ChartType, string> = { bar: "Bar", pie: "Pie", line: "Line" };
+const TYPE_LABEL: Record<ChartType, string> = {
+  bar: "Bar",
+  pie: "Pie",
+  line: "Line",
+  table: "Table",
+};
 
 type Row = Record<string, unknown>;
 
@@ -121,7 +131,93 @@ function useDatasetRows(dataset: DatasetKey) {
   });
 }
 
-function ChartBody({ chart, height = 220 }: { chart: CustomChart; height?: number }) {
+function ChartBody(props: { chart: CustomChart; height?: number }) {
+  // Separate components, so switching type in the builder remounts cleanly.
+  return props.chart.type === "table" ? <TableView {...props} /> : <PlotView {...props} />;
+}
+
+function TableView({ chart, height = 220 }: { chart: CustomChart; height?: number }) {
+  const { range } = useDateRange();
+  const { data: org } = useCurrentOrg();
+  const orgId = (org as { org_id?: string } | undefined)?.org_id;
+  const { devBypass } = useAuth();
+  const roster = useRepRoster(orgId, devBypass);
+  const money = useMoney();
+  const rows = useDatasetRows(chart.dataset);
+  const table = useMemo(
+    () =>
+      aggregateTable(rows.data ?? [], chart, range, {
+        memberName: (id) => roster.nameOf(id),
+      }),
+    [rows.data, chart, range, roster],
+  );
+
+  if (rows.isLoading)
+    return <div className="animate-pulse rounded-md bg-muted/40" style={{ height }} />;
+  if (rows.isError)
+    return (
+      <div className="grid place-items-center text-xs text-muted-foreground" style={{ height }}>
+        Couldn't load {DATASETS[chart.dataset].label.toLowerCase()}.
+      </div>
+    );
+  if (table.rows.every((r) => r.values.every((v) => v === 0)))
+    return (
+      <div className="grid place-items-center text-xs text-muted-foreground" style={{ height }}>
+        Nothing in this date range yet.
+      </div>
+    );
+
+  const dim = DATASETS[chart.dataset].dimensions.find((d) => d.key === chart.groupBy);
+  const cell = (v: number, i: number) =>
+    table.columns[i].money ? money(v) : v.toLocaleString("en-US");
+  return (
+    <div
+      className="overflow-auto rounded-md border border-border"
+      style={{ maxHeight: height + 120 }}
+    >
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 bg-card text-2xs uppercase tracking-wider text-muted-foreground">
+          <tr className="border-b border-border">
+            <th className="px-3 py-2 text-left font-medium">
+              {dim?.key === "time" ? "Period" : (dim?.label ?? "")}
+            </th>
+            {table.columns.map((c) => (
+              <th key={c.key} className="px-3 py-2 text-right font-medium">
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((r) => (
+            <tr key={r.label} className="border-b border-border/60 last:border-0">
+              <td className="max-w-[16rem] truncate px-3 py-1.5">
+                {table.grain ? formatBucket(r.label, table.grain) : r.label}
+              </td>
+              {r.values.map((v, i) => (
+                <td key={i} className="px-3 py-1.5 text-right tabular-nums">
+                  {cell(v, i)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="sticky bottom-0 bg-card">
+          <tr className="border-t border-border font-medium">
+            <td className="px-3 py-2">Total</td>
+            {table.totals.map((v, i) => (
+              <td key={i} className="px-3 py-2 text-right tabular-nums">
+                {cell(v, i)}
+              </td>
+            ))}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function PlotView({ chart, height = 220 }: { chart: CustomChart; height?: number }) {
   const { range } = useDateRange();
   const { data: org } = useCurrentOrg();
   const orgId = (org as { org_id?: string } | undefined)?.org_id;
@@ -287,6 +383,7 @@ function newChart(page: string): CustomChart {
     dataset: "payments",
     measure: "cash",
     groupBy: "processor",
+    columns: [],
   });
 }
 
@@ -309,7 +406,9 @@ function ChartBuilder({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{isNew ? "Add a chart" : "Edit chart"}</DialogTitle>
+          <DialogTitle>
+            {isNew ? "Add a chart or table" : draft.type === "table" ? "Edit table" : "Edit chart"}
+          </DialogTitle>
           <DialogDescription>
             Pick the data and how to split it. It follows this page's date range, and everyone on
             the team sees it.
@@ -332,7 +431,7 @@ function ChartBuilder({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
+          <div className={cn("space-y-1.5", draft.type === "table" && "hidden")}>
             <Label htmlFor="chart-measure">Measure</Label>
             <Select value={draft.measure} onValueChange={(v) => set({ measure: v })}>
               <SelectTrigger id="chart-measure">
@@ -363,7 +462,7 @@ function ChartBuilder({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Chart</Label>
+            <Label>Show as</Label>
             <div className="flex gap-1.5" role="radiogroup" aria-label="Chart type">
               {chartTypesFor(draft.groupBy).map((t) => {
                 const Icon = TYPE_ICON[t];
@@ -389,6 +488,41 @@ function ChartBuilder({
               })}
             </div>
           </div>
+          {draft.type === "table" && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Columns</Label>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Table columns">
+                {ds.measures.map((m) => {
+                  const on = draft.columns.includes(m.key);
+                  const last = on && draft.columns.length === 1;
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      aria-pressed={on}
+                      disabled={last || (!on && draft.columns.length >= MAX_COLUMNS)}
+                      onClick={() =>
+                        set({
+                          columns: on
+                            ? draft.columns.filter((k) => k !== m.key)
+                            : [...draft.columns, m.key],
+                        })
+                      }
+                      className={cn(
+                        "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors disabled:cursor-not-allowed",
+                        on
+                          ? "border-foreground/40 bg-muted text-foreground"
+                          : "border-border text-muted-foreground hover:bg-muted/60 disabled:opacity-50",
+                      )}
+                    >
+                      {on ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="chart-title">Title</Label>
             <Input
@@ -416,7 +550,7 @@ function ChartBuilder({
               onClose();
             }}
           >
-            {isNew ? "Add chart" : "Save chart"}
+            {isNew ? (draft.type === "table" ? "Add table" : "Add chart") : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -438,7 +572,7 @@ export function CustomCharts() {
     <section className="px-4 pb-10 md:px-6" aria-label="Your charts">
       <div className="grid gap-4 lg:grid-cols-2">
         {charts.map((c) => (
-          <div key={c.id} className="metric-card p-4">
+          <div key={c.id} className={cn("metric-card p-4", c.type === "table" && "lg:col-span-2")}>
             <div className="mb-3 flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">{c.title || describeChart(c)}</div>
@@ -477,7 +611,7 @@ export function CustomCharts() {
             className="flex min-h-[120px] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
           >
             <Plus className="h-5 w-5" />
-            Add a chart
+            Add a chart or table
           </button>
         )}
       </div>

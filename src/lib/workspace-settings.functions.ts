@@ -175,10 +175,11 @@ const LayoutSettings = z.object({
         id: z.string().min(1).max(64),
         page: z.string().max(200),
         title: z.string().max(120),
-        type: z.enum(["bar", "pie", "line"]),
+        type: z.enum(["bar", "pie", "line", "table"]),
         dataset: z.enum(["leads", "payments", "calls", "clients"]),
         measure: z.string().max(40),
         groupBy: z.string().max(40),
+        columns: z.array(z.string().max(40)).max(6).default([]),
       }),
     )
     .max(60)

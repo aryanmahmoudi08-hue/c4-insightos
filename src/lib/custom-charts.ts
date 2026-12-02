@@ -10,7 +10,7 @@
  */
 import { PROCESSOR_LABELS, PAYMENT_TYPE_LABELS } from "@/lib/payments-ledger";
 
-export type ChartType = "bar" | "pie" | "line";
+export type ChartType = "bar" | "pie" | "line" | "table";
 export type DatasetKey = "leads" | "payments" | "calls" | "clients";
 
 export type CustomChart = {
@@ -22,6 +22,8 @@ export type CustomChart = {
   dataset: DatasetKey;
   measure: string;
   groupBy: string;
+  /** A table's columns (measure keys), in order. Charts use `measure`. */
+  columns: string[];
 };
 
 type Row = Record<string, unknown>;
@@ -192,12 +194,15 @@ export const DATASETS: Record<DatasetKey, Dataset> = {
 };
 
 export const DATASET_KEYS = Object.keys(DATASETS) as DatasetKey[];
-export const CHART_TYPES: ChartType[] = ["bar", "pie", "line"];
+export const CHART_TYPES: ChartType[] = ["bar", "pie", "line", "table"];
 
-/** Pie needs categories; line needs time. */
+/** Pie needs categories; line needs time. A table works with either. */
 export function chartTypesFor(groupBy: string): ChartType[] {
-  return groupBy === "time" ? ["bar", "line"] : ["bar", "pie"];
+  return groupBy === "time" ? ["bar", "line", "table"] : ["bar", "pie", "table"];
 }
+
+/** Most columns a table can have. */
+export const MAX_COLUMNS = 6;
 
 /** Keeps a chart's pieces consistent after one of them changes. */
 export function normalizeChart(c: CustomChart): CustomChart {
@@ -205,12 +210,15 @@ export function normalizeChart(c: CustomChart): CustomChart {
   const measure = ds.measures.some((m) => m.key === c.measure) ? c.measure : ds.measures[0].key;
   const groupBy = ds.dimensions.some((d) => d.key === c.groupBy) ? c.groupBy : ds.dimensions[1].key;
   const types = chartTypesFor(groupBy);
+  const valid = new Set(ds.measures.map((m) => m.key));
+  const columns = [...new Set((c.columns ?? []).filter((k) => valid.has(k)))].slice(0, MAX_COLUMNS);
   return {
     ...c,
     dataset: ds.key,
     measure,
     groupBy,
     type: types.includes(c.type) ? c.type : types[0],
+    columns: columns.length ? columns : [measure],
   };
 }
 
@@ -220,6 +228,8 @@ export function describeChart(c: CustomChart): string {
   const m = ds.measures.find((x) => x.key === c.measure);
   const d = ds.dimensions.find((x) => x.key === c.groupBy);
   if (!m || !d) return ds.label;
+  if (c.type === "table")
+    return d.key === "time" ? `${ds.label} over time` : `${ds.label} by ${d.label.toLowerCase()}`;
   return d.key === "time" ? `${m.label} over time` : `${m.label} by ${d.label.toLowerCase()}`;
 }
 
@@ -241,6 +251,9 @@ export function parseCharts(raw: unknown): CustomChart[] {
         dataset: o.dataset as DatasetKey,
         measure: typeof o.measure === "string" ? o.measure : "",
         groupBy: typeof o.groupBy === "string" ? o.groupBy : "",
+        columns: Array.isArray(o.columns)
+          ? o.columns.filter((k): k is string => typeof k === "string")
+          : [],
       }),
     );
   }
@@ -325,4 +338,87 @@ export function formatBucket(day: string, grain: "day" | "week" | "month"): stri
   if (grain === "month")
     return d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+export type TableResult = {
+  columns: Measure[];
+  rows: Array<{ label: string; values: number[] }>;
+  totals: number[];
+  /** Time rows are date buckets, to format for display. */
+  grain: "day" | "week" | "month" | null;
+};
+
+/** Most rows a category table lists before the rest become "Other". */
+export const MAX_TABLE_ROWS = 50;
+
+/** One row per group (or per time bucket), one column per measure. */
+export function aggregateTable(
+  rows: Row[],
+  chart: Pick<CustomChart, "dataset" | "groupBy" | "columns" | "measure">,
+  range: { from: string; to: string },
+  ctx: LabelCtx = {},
+): TableResult {
+  const ds = DATASETS[chart.dataset];
+  const keys = chart.columns.length ? chart.columns : [chart.measure];
+  const columns = keys
+    .map((k) => ds.measures.find((m) => m.key === k))
+    .filter((m): m is Measure => !!m);
+  const dim = ds.dimensions.find((d) => d.key === chart.groupBy) ?? ds.dimensions[0];
+  const totals = columns.map(() => 0);
+  const groups = new Map<string, number[]>();
+  const isTime = dim.key === "time";
+  const grain = isTime ? timeGrain(range.from, range.to) : null;
+  if (grain) {
+    for (let t = parseDay(range.from); t <= parseDay(range.to); t += DAY) {
+      groups.set(
+        bucketOf(isoDay(t), grain),
+        columns.map(() => 0),
+      );
+    }
+  }
+
+  for (const r of rows) {
+    let key: string;
+    if (grain) {
+      const raw = str(r[ds.dateColumn]);
+      if (!raw) continue;
+      key = bucketOf(raw.slice(0, 10), grain);
+      if (!groups.has(key)) continue;
+    } else {
+      key = dim.value?.(r, ctx) ?? "Not set";
+    }
+    const values = columns.map((m) => m.value(r));
+    if (values.every((v) => v === null)) continue;
+    const acc = groups.get(key) ?? columns.map(() => 0);
+    values.forEach((v, i) => {
+      if (v === null) return;
+      acc[i] += v;
+      totals[i] += v;
+    });
+    groups.set(key, acc);
+  }
+
+  let out = [...groups.entries()].map(([label, values]) => ({ label, values }));
+  if (grain) {
+    // Newest first reads naturally in a table; drop the empty lead-in of a
+    // very long range (same rule as the line chart).
+    if (grain === "month") {
+      const first = out.findIndex((r) => r.values.some((v) => v !== 0));
+      if (first > 0) out = out.slice(first);
+    }
+    out.reverse();
+  } else {
+    out.sort((a, b) => b.values[0] - a.values[0] || a.label.localeCompare(b.label));
+    if (out.length > MAX_TABLE_ROWS) {
+      const rest = out.slice(MAX_TABLE_ROWS - 1);
+      out = [
+        ...out.slice(0, MAX_TABLE_ROWS - 1),
+        {
+          label: "Other",
+          values: columns.map((_, i) => rest.reduce((s, r) => s + r.values[i], 0)),
+        },
+      ];
+    }
+  }
+  return { columns, rows: out, totals, grain };
 }
