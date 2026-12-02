@@ -8,6 +8,11 @@ import { supabase } from "@/integrations/supabase/client";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 import { useCurrentOrg, useAuth } from "@/hooks/use-auth";
 import { APPLICATION_FIELD_LABELS } from "@/lib/application-fields";
+import { answerFor, definitionFields, formColumns } from "@/lib/form-columns";
+import { useCardLayout } from "@/hooks/use-card-layout";
+import { isCardHidden } from "@/lib/card-layout";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ApplicationResponses } from "@/components/application-responses";
 import { TopBar } from "@/components/app-sidebar";
 import { Button } from "@/components/ui/button";
@@ -45,7 +50,12 @@ import {
   usePagination,
   ColumnGroupToggle,
 } from "@/components/glass-table";
-import { mockLeads, mockLeadInsights, withMockDelay } from "@/lib/dev-mock-data";
+import {
+  mockLeads,
+  mockLeadInsights,
+  mockTypeformDefinition,
+  withMockDelay,
+} from "@/lib/dev-mock-data";
 import { WebinarFilterBranches } from "@/components/webinar-filter";
 import { useWebinars } from "@/hooks/use-webinars";
 import {
@@ -465,6 +475,27 @@ function Leads() {
   );
   const [selected, setSelected] = useState<LeadRow | null>(null);
   const [qualExpanded, setQualExpanded] = useState(false);
+  const cardLayout = useCardLayout();
+
+  // The application form's own questions, from the definition Typeform
+  // sends with every delivery (kept on the connection). Org members can read
+  // connector_connections; only the definition is selected, never config.
+  const formDefs = useQuery({
+    queryKey: ["typeform-definitions", orgId, devBypass],
+    enabled: devBypass || !!orgId,
+    queryFn: async () => {
+      if (devBypass) return [definitionFields(mockTypeformDefinition())];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabase as any)
+        .from("connector_connections")
+        .select("form_definition")
+        .eq("org_id", orgId!)
+        .eq("connector_id", "typeform");
+      return ((data ?? []) as { form_definition: unknown }[]).map((r) =>
+        definitionFields(r.form_definition),
+      );
+    },
+  });
   const [selectedOptInDate, setSelectedOptInDate] = useState("");
   // Range filter is deliberately local (not the shared global DateRangeProvider,
   // which defaults to "Last 30d") — this page is a historical lead-record view,
@@ -660,6 +691,39 @@ function Leads() {
       .toLowerCase();
     return hay.includes(q);
   };
+
+  // Application columns: the form's real questions when there is a form to
+  // read them from, otherwise the fixed qualification slots. Admins choose
+  // which questions show; the choice is the workspace's (settings.layout),
+  // so the whole team sees the same table.
+  const allAppCols = useMemo(() => {
+    const fromForm = formColumns(formDefs.data ?? [], leads ?? []);
+    if (fromForm.length)
+      return fromForm.map((c) => ({
+        key: c.key,
+        label: c.title,
+        hideLabel: `Question: ${c.title}`,
+        width: "min-w-[160px]",
+        value: (l: LeadRow) => answerFor(l, c),
+      }));
+    return APP_COLS.map((c) => ({
+      key: c.key,
+      label: c.label,
+      hideLabel: `Question: ${c.label}`,
+      width: c.width,
+      value: (l: LeadRow) => {
+        const v = (l.application_data ?? {})[c.key];
+        return typeof v === "string" ? v.trim() : "";
+      },
+    }));
+  }, [formDefs.data, leads]);
+  const appCols = useMemo(
+    () =>
+      cardLayout
+        ? allAppCols.filter((c) => !isCardHidden(cardLayout.layout, "/leads", c.hideLabel))
+        : allAppCols,
+    [allAppCols, cardLayout],
+  );
 
   const view = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1005,6 +1069,44 @@ function Leads() {
                 )}
               </div>
               <DateRangePicker value={entryRange} onChange={setEntryRange} />
+              {cardLayout?.canCustomize && allAppCols.length > 0 && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-8 text-2xs">
+                      Questions {appCols.length}/{allAppCols.length}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-80 p-0">
+                    <div className="border-b border-border px-3 py-2">
+                      <div className="text-sm font-medium">Application columns</div>
+                      <div className="text-xs text-muted-foreground">
+                        Taken from your form. Choose which questions the team sees.
+                      </div>
+                    </div>
+                    <div className="max-h-72 space-y-0.5 overflow-y-auto p-1.5">
+                      {allAppCols.map((c) => {
+                        const on = appCols.some((v) => v.key === c.key);
+                        return (
+                          <label
+                            key={c.key}
+                            className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted/50"
+                          >
+                            <Checkbox
+                              checked={on}
+                              className="mt-0.5"
+                              onCheckedChange={() => {
+                                cardLayout.hideCard("/leads", c.hideLabel, "page");
+                                if (!on) setQualExpanded(true);
+                              }}
+                            />
+                            <span className="min-w-0 flex-1">{c.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
               <Select value={setterFilter} onValueChange={setSetterFilter}>
                 <SelectTrigger className="h-8 w-[150px] text-2xs">
                   <SelectValue placeholder="All Setters" />
@@ -1151,8 +1253,12 @@ function Leads() {
                 <th className="text-left p-2.5 min-w-[220px]">Lead Status</th>
                 <th className="text-center p-2.5 min-w-[90px]">Pre-call vid</th>
                 {qualExpanded ? (
-                  APP_COLS.map((c, i) => (
-                    <th key={c.key} className={`text-left p-2.5 normal-case ${c.width ?? ""}`}>
+                  appCols.map((c, i) => (
+                    <th
+                      key={c.key}
+                      className={`text-left p-2.5 normal-case ${c.width ?? ""}`}
+                      title={c.label}
+                    >
                       {i === 0 ? (
                         <ColumnGroupToggle
                           label={c.label}
@@ -1167,7 +1273,7 @@ function Leads() {
                 ) : (
                   <th className="text-left p-2.5 min-w-[140px] normal-case">
                     <ColumnGroupToggle
-                      label="Qualification"
+                      label="Application"
                       expanded={false}
                       onToggle={() => setQualExpanded(true)}
                     />
@@ -1317,16 +1423,19 @@ function Leads() {
                       </div>
                     </td>
                     {qualExpanded ? (
-                      APP_COLS.map((c) => (
-                        <td key={c.key} className="p-2.5 text-xs">
-                          <div className="truncate max-w-[200px]" title={app[c.key] ?? ""}>
-                            {app[c.key] ?? <span className="text-muted-foreground/50">—</span>}
-                          </div>
-                        </td>
-                      ))
+                      appCols.map((c) => {
+                        const v = c.value(l);
+                        return (
+                          <td key={c.key} className="p-2.5 text-xs">
+                            <div className="truncate max-w-[220px]" title={v}>
+                              {v || <span className="text-muted-foreground/50">—</span>}
+                            </div>
+                          </td>
+                        );
+                      })
                     ) : (
                       <td className="p-2.5 text-xs text-muted-foreground font-sans tabular-nums">
-                        {APP_COLS.filter((c) => app[c.key]).length}/{APP_COLS.length} filled
+                        {appCols.filter((c) => c.value(l)).length}/{appCols.length} answered
                       </td>
                     )}
                     <td className="p-2.5 text-xs text-muted-foreground">{l.email ?? "—"}</td>
@@ -1352,7 +1461,7 @@ function Leads() {
               {leadsLoading && (
                 <tr>
                   <td
-                    colSpan={6 + (qualExpanded ? APP_COLS.length : 1) + 5}
+                    colSpan={6 + (qualExpanded ? appCols.length : 1) + 5}
                     className="p-10 text-center text-sm text-muted-foreground"
                   >
                     Loading…
@@ -1362,7 +1471,7 @@ function Leads() {
               {!leadsLoading && view.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6 + (qualExpanded ? APP_COLS.length : 1) + 5}
+                    colSpan={6 + (qualExpanded ? appCols.length : 1) + 5}
                     className="p-10 text-center text-sm text-muted-foreground"
                   >
                     No leads match.

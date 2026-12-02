@@ -1135,7 +1135,22 @@ export function mockLeads() {
     source_connector: ["instagram", "youtube", "referral"][i % 3],
     first_touch_content_id: null,
     qualification_notes: null,
-    application_data: {},
+    // Answers keyed like the semantic-ref form in mockTypeformDefinition();
+    // every third lead left blank, as a partial or pre-form lead would be.
+    application_data:
+      i % 3 === 2
+        ? {}
+        : {
+            experience: ["None", "Under 1 year", "1–3 years"][i % 3],
+            work_school: ["Working full-time", "In school", "Self-employed"][i % 3],
+            focus: ["Day trading", "Swing trading", "Long-term investing"][i % 3],
+            goal: ["$5k/mo", "$10k/mo", "$25k+/mo"][i % 3],
+            income: ["$2–4k", "$4–8k", "$8k+"][i % 3],
+            capital: ["$1–3k", "$3–5k", "$5k+"][i % 3],
+            credit: ["650–700", "700–750", "750+"][i % 3],
+            time: ["5–10 hrs", "10–20 hrs", "20+ hrs"][i % 3],
+            commitment: String(7 + (i % 4)),
+          },
     notes: null,
     created_at: new Date(now - i * 18 * 3600e3).toISOString(),
     tags: tagPool[i % tagPool.length],
@@ -2944,4 +2959,24 @@ export function mockCrmBoard(pipeline: string) {
   );
 
   return { stages, leads, bookingUrl: "https://calendly.com/ascend-capital/intro-call" };
+}
+
+/** A Typeform definition shaped like a real application form, with semantic
+ *  refs matching the narrowed keys mock leads carry. Dev preview only. */
+export function mockTypeformDefinition() {
+  const q: [string, string, string][] = [
+    ["first_name", "First name", "short_text"],
+    ["email", "Email", "email"],
+    ["experience", "How much trading experience do you have?", "multiple_choice"],
+    ["work_school", "Are you working or in school right now?", "multiple_choice"],
+    ["focus", "What do you want to focus on?", "multiple_choice"],
+    ["goal", "What's your income goal for the next 12 months?", "multiple_choice"],
+    ["income", "What's your current monthly income?", "multiple_choice"],
+    ["capital", "How much capital can you invest in yourself?", "multiple_choice"],
+    ["credit", "What's your credit score range?", "multiple_choice"],
+    ["time", "How many hours a week can you commit?", "multiple_choice"],
+    ["commitment", "On a scale of 1–10, how committed are you?", "opinion_scale"],
+    ["intro", "Thanks — we'll be in touch.", "statement"],
+  ];
+  return { fields: q.map(([ref, title, type], i) => ({ id: `f${i}`, ref, title, type })) };
 }
