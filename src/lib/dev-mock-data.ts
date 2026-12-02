@@ -1956,6 +1956,8 @@ export function mockPayments() {
       processor: "whop",
       payment_type: "installment",
       failure_reason: null,
+      product_name: "Ascend Mentorship — 3 pay",
+      payment_method: "card",
     },
     {
       id: "mock-payment-2",
@@ -2020,8 +2022,10 @@ export function mockPayments() {
       collected_at: new Date(now - 90 * 86400e3).toISOString(),
       currency: "USD",
       processor: "whop",
-      payment_type: "deposit",
+      payment_type: "pif",
       failure_reason: null,
+      product_name: "Ascend Mentorship — PIF",
+      payment_method: "klarna",
     },
     // One payment per manual rail (Zapier/ingest only — no webhooks), so the
     // preview shows every processor mark.

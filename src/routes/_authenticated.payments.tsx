@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { RepCreditAdmin } from "@/components/rep-cash";
+import { paymentMethodLabel } from "@/lib/whop-payment";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -130,6 +131,9 @@ type PaymentRow = {
   processor: string | null;
   payment_type: string | null;
   failure_reason: string | null;
+  /** What it was for and how the buyer paid, when the processor says. */
+  product_name?: string | null;
+  payment_method?: string | null;
   /** Set on hand-logged payments (team_members ids). */
   closer_member_id?: string | null;
   setter_member_id?: string | null;
@@ -302,7 +306,7 @@ function PaymentsPage() {
       const { data, error } = await (supabase as any)
         .from("payments")
         .select(
-          "id, client_id, amount_cents, status, collected_at, currency, processor, payment_type, failure_reason, closer_member_id, setter_member_id",
+          "id, client_id, amount_cents, status, collected_at, currency, processor, payment_type, failure_reason, closer_member_id, setter_member_id, product_name, payment_method",
         )
         .eq("org_id", orgId!)
         .gte("collected_at", `${range.from}T00:00:00`)
@@ -1154,7 +1158,22 @@ function PaymentsPage() {
                   <td className="p-3 text-xs">
                     <ProcessorName processor={r.payment.processor} />
                   </td>
-                  <td className="p-3 text-xs">{resolvePaymentTypeLabel(r.payment.payment_type)}</td>
+                  <td className="p-3 text-xs">
+                    <div>
+                      {resolvePaymentTypeLabel(r.payment.payment_type)}
+                      {r.payment.payment_method && r.payment.payment_method !== "card" && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {paymentMethodLabel(r.payment.payment_method)}
+                        </span>
+                      )}
+                    </div>
+                    {r.payment.product_name && (
+                      <div className="max-w-[180px] truncate text-3xs text-muted-foreground">
+                        {r.payment.product_name}
+                      </div>
+                    )}
+                  </td>
                   <td className="p-3 text-xs">{r.tierLabel}</td>
                   <td className="p-3 text-xs text-muted-foreground">
                     {r.structure ? formatPlanStructure(r.structure, money) : "—"}

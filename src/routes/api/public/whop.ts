@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { announcePayment } from "@/lib/payment-events.server";
 import { normalizePaymentToUsd } from "@/lib/fx.server";
+import { readWhopPayment } from "@/lib/whop-payment";
 
 /** Whop's Standard Webhooks-style scheme (docs.whop.com/developer/guides/
  * webhooks): HMAC-SHA256 of `${webhook-id}.${webhook-timestamp}.${rawBody}`,
@@ -138,19 +139,15 @@ export const Route = createFileRoute("/api/public/whop")({
           .maybeSingle();
         if (existing) return Response.json({ ok: true, duplicate: true });
 
-        // Whop reports money as a decimal (e.g. 6.9), not cents — every
-        // other field in this app's payments table is cents, so this is the
-        // one real unit conversion this connector has to do.
-        // settlement_amount is what the customer was actually charged
-        // (gross, matching how Stripe's charge.amount is used elsewhere in
-        // this app); amount_after_fees is Whop's own cut deducted, a
-        // different, smaller number — not what "cash collected" means here.
-        const grossAmount = payment.settlement_amount ?? payment.amount_after_fees ?? 0;
-        const originalAmountCents = Math.round(Number(grossAmount) * 100);
-        const originalCurrency = String(
-          payment.currency ?? payment.settlement_currency ?? "usd",
-        ).toUpperCase();
-        const email: string | null = payment.user?.email ?? null;
+        // Email, amount, product, plan and payment method — see
+        // whop-payment.ts for the field names (current and older shapes).
+        // The amount is what the buyer was charged before Whop's fees, in
+        // the payment's currency; "cash collected" means that, not the
+        // smaller amount after fees.
+        const read = readWhopPayment(payment);
+        const originalAmountCents = read.grossCents;
+        const originalCurrency = read.currency;
+        const email = read.email;
 
         let clientId: string | null = null;
         if (email) {
@@ -188,13 +185,25 @@ export const Route = createFileRoute("/api/public/whop")({
             external_id: paymentId,
             processor: "whop",
             failure_reason: succeeded ? null : (payment.substatus ?? "Unknown failure"),
-            raw: { email, member_id: payment.member?.id ?? null, event_type: event.type },
+            payment_type: read.paymentType,
+            product_name: read.productName,
+            product_external_id: read.productId,
+            plan_external_id: read.planId,
+            payment_method: read.paymentMethod,
+            billing_reason: read.billingReason,
+            raw: {
+              email,
+              member_id: payment.member?.id ?? payment.member_id ?? null,
+              event_type: event.type,
+              installments_count: read.installmentsCount,
+            },
             original_amount_cents: originalAmountCents,
             original_currency: originalCurrency,
             fx_rate: normalized.fxRate,
             fx_rate_date: normalized.fxRateDate,
             fx_source: normalized.fxSource,
-          })
+            // product/plan/method columns are ahead of the generated types
+          } as never)
           .select("id")
           .maybeSingle();
         if (insertError) {
