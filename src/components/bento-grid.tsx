@@ -8,10 +8,12 @@ export type BentoSpan = "hero" | "wide" | "tall" | "standard" | "compact";
 // CSS Grid row-span is integer-only, so "compact" (half-height) is achieved via
 // self-start + the cell's natural content height instead of a fractional span —
 // two compact cells stacked next to a standard one read as roughly half its height.
+// Hero and tall keep their two rows on a phone too: stacked into one column
+// at a single row's height, their charts were squashed to a sliver.
 const SPAN_CLASS: Record<BentoSpan, string> = {
-  hero: "md:col-span-2 md:row-span-2",
+  hero: "row-span-2 md:col-span-2",
   wide: "md:col-span-2 md:row-span-1",
-  tall: "md:col-span-1 md:row-span-2",
+  tall: "row-span-2 md:col-span-1",
   standard: "md:col-span-1 md:row-span-1",
   compact: "md:col-span-1 md:row-span-1 md:self-start",
 };
@@ -33,7 +35,17 @@ const COLS_CLASS: Record<2 | 3 | 4, string> = {
  * mid-row with a later smaller cell — required whenever standard and featured
  * (wide) spans are mixed in one grid, or rows render half-empty.
  */
-export function BentoGrid({ children, className, rowHeight = "9rem", cols = 4 }: { children: ReactNode; className?: string; rowHeight?: string; cols?: 2 | 3 | 4 }) {
+export function BentoGrid({
+  children,
+  className,
+  rowHeight = "9rem",
+  cols = 4,
+}: {
+  children: ReactNode;
+  className?: string;
+  rowHeight?: string;
+  cols?: 2 | 3 | 4;
+}) {
   const reduce = useReducedMotion();
   return (
     <motion.div
@@ -48,7 +60,15 @@ export function BentoGrid({ children, className, rowHeight = "9rem", cols = 4 }:
   );
 }
 
-export function BentoCell({ span = "standard", children, className }: { span?: BentoSpan; children: ReactNode; className?: string }) {
+export function BentoCell({
+  span = "standard",
+  children,
+  className,
+}: {
+  span?: BentoSpan;
+  children: ReactNode;
+  className?: string;
+}) {
   const reduce = useReducedMotion();
   return (
     <motion.div

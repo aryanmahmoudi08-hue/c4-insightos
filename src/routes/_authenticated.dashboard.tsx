@@ -2956,7 +2956,7 @@ function CashHero({
         </div>
       </div>
 
-      <div className="mt-4 min-h-[180px] flex-1 px-2">
+      <div className="mt-4 min-h-[120px] sm:min-h-[180px] flex-1 px-2">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={series} margin={{ top: 4, right: 12, left: 12, bottom: 0 }}>
             <defs>
@@ -2997,13 +2997,13 @@ function CashHero({
       </div>
 
       <dl className="grid grid-cols-3 divide-x divide-border border-t border-border text-xs">
-        <div className="px-5 py-3">
+        <div className="px-3 py-3 sm:px-5">
           <dt className="text-muted-foreground">Prior period</dt>
           <dd className="mt-0.5 font-semibold tabular-nums">
             {prev !== undefined ? money(prev) : "—"}
           </dd>
         </div>
-        <div className="px-5 py-3">
+        <div className="px-3 py-3 sm:px-5">
           <dt className="text-muted-foreground">Cash collected rate</dt>
           <dd className="mt-0.5 font-semibold tabular-nums">
             {cashRate === null ? "—" : `${cashRate.toFixed(1)}%`}
@@ -3020,7 +3020,7 @@ function CashHero({
             )}
           </dd>
         </div>
-        <div className="px-5 py-3">
+        <div className="px-3 py-3 sm:px-5">
           <dt className="text-muted-foreground">Daily pace</dt>
           <dd className="mt-0.5 font-semibold tabular-nums">
             {pace ? money(pace.dailyPace) : "—"}

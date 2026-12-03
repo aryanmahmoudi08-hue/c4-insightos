@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentOrg } from "@/hooks/use-auth";
 import { useRole } from "@/hooks/use-role";
-import { useDisplayTimezone, DISPLAY_TIMEZONES } from "@/hooks/use-display-timezone";
+import { useDisplayTimezone, timezoneChoices } from "@/hooks/use-display-timezone";
 import { useDemoMode } from "@/hooks/use-demo-mode";
 import { buildDemoCalendarDataset, type DemoCalendarDataset } from "@/lib/demo-fixtures";
 import { DemoModeBanner } from "@/components/demo-mode-banner";
@@ -798,13 +798,13 @@ export function CallsOnCalendar() {
           <div className="text-2xl font-bold tracking-tight text-foreground">
             {periodLabel(anchorDate, view)}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Select value={timezone} onValueChange={setTimezone}>
               <SelectTrigger className="h-8 w-[150px] text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {DISPLAY_TIMEZONES.map((tz) => (
+                {timezoneChoices(timezone).map((tz) => (
                   <SelectItem key={tz.value} value={tz.value}>
                     {tz.label}
                   </SelectItem>

@@ -1,5 +1,12 @@
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   CUSTOM_LABEL,
   presetRange,
   rangeKeyForLabel,
@@ -27,14 +34,15 @@ export const RANGES = {
   all: (): DateRange => presetRange("all"),
 };
 
-const PRESETS: { key: RangeKey; label: string }[] = [
-  { key: "today", label: "Today" },
-  { key: "yesterday", label: "Yesterday" },
-  { key: "last7", label: "7d" },
-  { key: "last30", label: "30d" },
-  { key: "mtd", label: "MTD" },
-  { key: "all", label: "All" },
+const PRESETS: { key: RangeKey; label: string; long: string }[] = [
+  { key: "today", label: "Today", long: "Today" },
+  { key: "yesterday", label: "Yesterday", long: "Yesterday" },
+  { key: "last7", label: "7d", long: "Last 7 days" },
+  { key: "last30", label: "30d", long: "Last 30 days" },
+  { key: "mtd", label: "MTD", long: "Month to date" },
+  { key: "all", label: "All", long: "All time" },
 ];
+const CUSTOM_KEY = "custom";
 
 export function DateRangePicker({
   value,
@@ -62,7 +70,33 @@ export function DateRangePicker({
     // flex row — without it the preset rail's max-w-full resolved against
     // this div's own overflowing width and clamped nothing.
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-      <div className="rail-x flex max-w-full items-center gap-0.5 rounded-full border border-border bg-muted/30 p-0.5">
+      {/* Phones: one dropdown. The chip rail can't shrink below its chips,
+          so on a narrow screen it ran off the edge of every page. */}
+      <Select
+        value={custom ? CUSTOM_KEY : (activeKey ?? "")}
+        onValueChange={(k) =>
+          onChange(
+            k === CUSTOM_KEY
+              ? { from: value.from, to: value.to, label: CUSTOM_LABEL }
+              : presetRange(k as RangeKey),
+          )
+        }
+      >
+        <SelectTrigger className="h-8 w-[8.5rem] text-xs sm:hidden" aria-label="Date range">
+          <SelectValue placeholder="Date range" />
+        </SelectTrigger>
+        <SelectContent>
+          {PRESETS.map((p) => (
+            <SelectItem key={p.key} value={p.key} className="text-xs">
+              {p.long}
+            </SelectItem>
+          ))}
+          <SelectItem value={CUSTOM_KEY} className="text-xs">
+            Custom
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <div className="rail-x hidden max-w-full items-center gap-0.5 rounded-full border border-border bg-muted/30 p-0.5 sm:flex">
         {PRESETS.map((p) => (
           <button
             key={p.key}
@@ -88,7 +122,7 @@ export function DateRangePicker({
         </button>
       </div>
       {custom && (
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted-foreground">From</span>
           <Input
             type="date"
@@ -114,7 +148,9 @@ export function DateRangePicker({
           />
         </div>
       )}
-      <span className="font-sans text-2xs tabular-nums text-muted-foreground">
+      {/* The dropdown already names the range on a phone; the dates beside
+          it pushed the currency and buttons onto rows of their own. */}
+      <span className="hidden font-sans text-2xs tabular-nums text-muted-foreground sm:inline">
         {value.from} → {value.to}
       </span>
     </div>

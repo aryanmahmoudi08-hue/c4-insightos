@@ -199,7 +199,7 @@ export function DailyWinsPanel({
             )}
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {RANGES.map((r) => (
             <button
               key={r.days}

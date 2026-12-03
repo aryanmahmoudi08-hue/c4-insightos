@@ -11,6 +11,22 @@ export const DISPLAY_TIMEZONES = [
   { value: "UTC", label: "UTC" },
 ] as const;
 
+/** The zones to offer: the one in use first when it isn't one of the common
+ *  ones (Toronto, London, ...), so the picker never shows blank. */
+export function timezoneChoices(current: string): { value: string; label: string }[] {
+  const known = DISPLAY_TIMEZONES.find((z) => z.value === current);
+  const extra = current && !known ? [{ value: current, label: timezoneLabel(current) }] : [];
+  return [...extra, ...DISPLAY_TIMEZONES];
+}
+
+/** "Eastern Time" for the common zones, otherwise the city: "America/Toronto"
+ *  → "Toronto", "America/Argentina/Buenos_Aires" → "Buenos Aires". */
+export function timezoneLabel(tz: string): string {
+  const known = DISPLAY_TIMEZONES.find((z) => z.value === tz);
+  if (known) return known.label;
+  return (tz.split("/").pop() ?? tz).replace(/_/g, " ");
+}
+
 function browserTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
