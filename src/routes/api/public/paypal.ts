@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { clientForPayment } from "@/lib/payment-client.server";
 import { announcePayment } from "@/lib/payment-events.server";
 import { normalizePaymentToUsd } from "@/lib/fx.server";
 import { withRejectionLog } from "@/lib/webhook-rejections.server";
@@ -177,17 +178,15 @@ export const Route = createFileRoute("/api/public/paypal")({
         // it, never fetched via a second call this endpoint doesn't make.
         const email: string | null = resource.payer?.email_address ?? null;
 
+        // A paying lead becomes a client (see payment-client.server.ts); a
+        // failed lookup leaves the payment unmatched rather than losing it.
         let clientId: string | null = null;
-        if (email) {
-          const { data: client } = await supabaseAdmin
-            .from("clients")
-            .select("id")
-            .eq("org_id", connection.org_id)
-            .ilike("email", email)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          clientId = client?.id ?? null;
+        try {
+          ({ clientId } = await clientForPayment(connection.org_id, email, {
+            succeeded: event.event_type === "PAYMENT.CAPTURE.COMPLETED",
+          }));
+        } catch (err) {
+          console.error("[paypal] client match", err);
         }
 
         const succeeded = event.event_type === "PAYMENT.CAPTURE.COMPLETED";

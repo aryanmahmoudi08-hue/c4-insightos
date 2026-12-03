@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 91 unit test files / ~975 unit tests, and 16 integration files / ~110 tests. Business logic in `src/lib/*.ts` is generally
+There are 92 unit test files / ~975 unit tests, and 17 integration files / ~125 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -136,6 +136,11 @@ files or calling `supabaseAdmin` from a route component.
   refusal (4xx/5xx or crash) is counted per connection + reason in `webhook_rejections`, and the
   Integrations page shows it via the `webhook_health(org)` RPC. The host keeps no request logs,
   so without this a broken webhook looks like a quiet one. Never store request bodies there.
+- **Payments find their client** through `clientForPayment` (`src/lib/payment-client.server.ts`),
+  used by every payment webhook: a successful payment from someone who is already a lead becomes
+  a client built from that lead, which is what credits the closer and setter. A buyer who was
+  never a lead is not invented into a client; the payment stays unassigned for an admin.
+  `sale-journey.integration.test.ts` rehearses one buyer from Calendly booking to refund.
 - **Storage**: workspace files go under `<org_id>/...` in their bucket; policies use
   `public.storage_object_org(name)` with `is_org_member` / `has_org_role`. Follow
   `20261204140000_org_scoped_file_stores.sql` for a new bucket.
