@@ -1727,6 +1727,9 @@ function CallBlock({
     .join(" · ");
 
   // One neutral card for every booking, like every other card in the app.
+  // Filled with a faint step of the text colour rather than the card colour,
+  // so it sits on the grid (which is the card colour) instead of vanishing
+  // into it, in either theme.
   // The status is a dot and a word, not a colour wash: eight washed blocks
   // in a day read as noise and matched nothing else here. A cancelled or
   // rescheduled booking is the same card, dashed and struck through, so it
@@ -1740,7 +1743,7 @@ function CallBlock({
       className={`@container flex cursor-pointer flex-col justify-start overflow-hidden rounded-md border px-2 py-[3px] text-left text-3xs leading-[1.3] transition-colors ${
         ended
           ? "border-dashed border-muted-foreground/35 bg-transparent text-muted-foreground hover:bg-muted/30"
-          : "border-border bg-card text-foreground shadow-[var(--shadow-sm)] hover:border-foreground/20 hover:bg-muted/40"
+          : "border-foreground/15 bg-foreground/[0.06] text-foreground shadow-[var(--shadow-sm)] hover:border-foreground/25 hover:bg-foreground/[0.09]"
       }`}
     >
       {/* Narrow-box priority (item 26): the lead name always keeps a
@@ -1939,7 +1942,7 @@ function MonthGrid({
                       className={`flex w-full min-w-0 cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-left text-3xs ${
                         ended
                           ? "border-dashed border-muted-foreground/35 text-muted-foreground"
-                          : "border-border bg-card text-foreground hover:bg-muted/40"
+                          : "border-foreground/15 bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.09]"
                       }`}
                       title={`${name} · ${timeLabel} · ${STATUS_LABEL[e.overallStatus]}`}
                     >
