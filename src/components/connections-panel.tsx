@@ -462,8 +462,10 @@ export function ConnectorCard({
   // Every processor here except Typeform hands you its secret/ID only after
   // you've already created a webhook endpoint pointing at a real URL — the
   // opposite order from Typeform (self-chosen secret first), so their URL
-  // has to be available before you're connected.
-  const needsPreConnectUrl = PRE_CONNECT_URL_CONNECTORS.has(connectorId) && !connected;
+  // has to be available before you're connected. It stays shown once
+  // connected too: it's the address the provider's webhook must point at,
+  // needed again whenever that webhook is moved or re-created.
+  const needsPreConnectUrl = PRE_CONNECT_URL_CONNECTORS.has(connectorId);
   const {
     data: preConnectEndpoint,
     isLoading: preConnectLoading,
@@ -547,7 +549,11 @@ export function ConnectorCard({
           )}
           {needsPreConnectUrl && preConnectEndpoint?.webhookUrl && (
             <CopyField
-              label={`Webhook URL to paste into ${copy.name}`}
+              label={
+                connected
+                  ? `Webhook URL (${copy.name}'s webhook points here)`
+                  : `Webhook URL to paste into ${copy.name}`
+              }
               value={preConnectEndpoint.webhookUrl}
             />
           )}
