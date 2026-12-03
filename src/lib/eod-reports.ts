@@ -525,15 +525,16 @@ export interface SetterActivityPayload {
    * across mixed currencies must treat this as a real dimension, not
    * assume everything is USD. */
   original_currency: string;
-  dials?: number;
-  connections?: number;
-  leads_contacted?: number;
-  links_sent?: number;
-  links_clicked?: number;
-  inbound_dms_sent?: number;
-  outbound_dms_sent?: number;
-  replies?: number;
-  followups_sent?: number;
+  /** The other role's fields are null ("not asked"), never 0. */
+  dials: number | null;
+  connections: number | null;
+  leads_contacted: number | null;
+  links_sent: number | null;
+  links_clicked: number | null;
+  inbound_dms_sent: number | null;
+  outbound_dms_sent: number | null;
+  replies: number | null;
+  followups_sent: number | null;
 }
 
 export function buildSetterActivityPayload(
@@ -563,9 +564,23 @@ export function buildSetterActivityPayload(
     // this schema's own questions never ask a dialer about DMs/replies or a
     // setter about dials/connections, so those columns should read as "not
     // applicable to this role", not "asked, logged zero".
+    // Explicit nulls, not omitted keys: those columns default to 0, so an
+    // omitted key would be stored as "asked, logged zero".
     ...(isDialer
-      ? { dials: NUM(values.dials), connections: NUM(values.connections) }
+      ? {
+          dials: NUM(values.dials),
+          connections: NUM(values.connections),
+          leads_contacted: null,
+          links_sent: null,
+          links_clicked: null,
+          inbound_dms_sent: null,
+          outbound_dms_sent: null,
+          replies: null,
+          followups_sent: null,
+        }
       : {
+          dials: null,
+          connections: null,
           leads_contacted: NUM(values.leads_contacted),
           links_sent: NUM(values.links_sent),
           links_clicked: NUM(values.links_clicked),

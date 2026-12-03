@@ -80,6 +80,19 @@ describe("EOD rows only write columns the tables really have", () => {
       expect(Object.keys(row).filter((k) => !cols.has(k))).toEqual([]);
     }
   });
+
+  it("stores the other role's questions as not asked, not zero", () => {
+    // The table defaults these columns to 0, so they must be sent as null.
+    const setter = buildSetterActivityPayload("dm_setter", "org-1", { team_member_name: "Jo" });
+    expect(setter.dials).toBeNull();
+    expect(setter.connections).toBeNull();
+    const dialer = buildSetterActivityPayload("inbound_dialer", "org-1", {
+      team_member_name: "Jo",
+    });
+    expect(dialer.leads_contacted).toBeNull();
+    expect(dialer.links_sent).toBeNull();
+    expect(dialer.dials).toBe(0);
+  });
 });
 
 describe("eodToday", () => {
