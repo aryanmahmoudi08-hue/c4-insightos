@@ -200,7 +200,7 @@ const MOCK_FUNNEL = [
   { stage: "Offers", value: MOCK_CURR.offers, conv: pct(MOCK_CURR.offers, MOCK_CURR.showed) },
   // Disqualification can happen at any point in the pipeline, not one fixed
   // linear step downstream of Offers — same reasoning as fetchPeriod's real
-  // funnel array (_authenticated.dashboard.tsx), so no conversion % here.
+  // funnel array (src/components/dashboard/dashboard-shared.ts), so no conversion % here.
   { stage: "Disqualified", value: MOCK_DISQUALIFIED, conv: null as string | null },
   { stage: "Closed", value: MOCK_CURR.closed, conv: pct(MOCK_CURR.closed, MOCK_CURR.offers) },
 ];

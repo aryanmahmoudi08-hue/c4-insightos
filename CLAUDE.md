@@ -188,6 +188,11 @@ middleware — both need to stay registered for auth and error handling to work 
 
 ### UI conventions
 
+- The three biggest pages are split by section, not rewritten: `/closer`, `/dashboard` and the
+  setter/dialer `ActivityModule` keep their state and queries in one hook
+  (`src/components/<page>/use-<page>.tsx`), and each large section is its own component in that
+  folder taking the hook's result as one prop. Add new state to the hook; add a new section as
+  another component there rather than growing the route file again.
 - shadcn/ui components in `src/components/ui` (new-york style, Radix primitives, see
   `components.json`); Tailwind v4 configured via CSS (`src/styles.css`), no `tailwind.config.js`.
 - `vite.config.ts` deliberately does not add `tanstackStart`/`viteReact`/`tailwindcss`/
