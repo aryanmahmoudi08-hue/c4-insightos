@@ -162,7 +162,7 @@ async function announceRefundOrDispute(
   const sale = await saleFor(orgId, ctx.lead?.email ?? email);
   const mentions = new Set<string>();
   const closerTag = sale ? await repTag(orgId, { name: sale.closerName }, mentions) : null;
-  const setterTag = sale?.setterId
+  const setterTag = sale?.setterName
     ? await repTag(orgId, { userId: sale.setterId, name: sale.setterName }, mentions)
     : null;
 

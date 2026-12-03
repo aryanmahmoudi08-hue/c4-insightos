@@ -98,8 +98,7 @@ export function verifiedAmount(
   return 0;
 }
 
-export function creditPayments(input: {
-  payments: CreditPayment[];
+export type CreditInput = {
   clients: Array<{ id: string; lead_id: string | null; email?: string | null }>;
   /** Calls for the payments' leads (any date — the deal may predate the range). */
   calls: CreditCall[];
@@ -109,8 +108,29 @@ export function creditPayments(input: {
    *  team member id). */
   leadOwner?: Record<string, string | null>;
   members: CreditMember[];
-}): CreditResult {
-  const { payments, clients, calls, members } = input;
+};
+
+export type PaymentReps = {
+  /** The deal's call the credit was read from, if any. */
+  call: CreditCall | undefined;
+  closer: CreditMember | undefined;
+  closerVia: CloserVia;
+  setter: CreditMember | undefined;
+  setterVia: SetterVia;
+};
+
+/**
+ * The closer and setter for one payment, by the rules at the top of this
+ * file. Built once over the data, then asked per payment — used for verified
+ * cash and for who a payment's Discord message names, so the two never
+ * disagree.
+ */
+export function repResolver(
+  input: CreditInput,
+): (
+  p: Pick<CreditPayment, "client_id" | "call_id" | "closer_member_id" | "setter_member_id">,
+) => PaymentReps {
+  const { clients, calls, members } = input;
   const memberById = new Map(members.map((m) => [m.id, m]));
   const closerByName = new Map(
     members.filter((m) => m.role === "closer").map((m) => [norm(m.name), m]),
@@ -138,31 +158,7 @@ export function creditPayments(input: {
     if (c.lead_email) best(dealCallOfEmail, norm(c.lead_email), c);
   }
 
-  const byMember: Record<string, RepCredit> = {};
-  const credit = (m: CreditMember | undefined, field: "closerCents" | "setterCents", v: number) => {
-    if (!m) return;
-    const row = (byMember[m.id] ??= {
-      memberId: m.id,
-      name: m.name,
-      role: m.role,
-      closerCents: 0,
-      setterCents: 0,
-      payments: 0,
-    });
-    row[field] += v;
-    row.payments += 1;
-  };
-
-  const unassigned: string[] = [];
-  let verifiedCents = 0;
-  const via: CreditResult["via"] = {
-    closer: { payment: 0, report: 0, calendar: 0, none: 0 },
-    setter: { payment: 0, report: 0, link: 0, call: 0, assigned: 0, none: 0 },
-  };
-  for (const p of payments) {
-    const amount = verifiedAmount(p);
-    if (amount <= 0) continue;
-    verifiedCents += amount;
+  return (p) => {
     const client = p.client_id ? clientById.get(p.client_id) : undefined;
     const lead = client?.lead_id ?? null;
     const byLead = lead ? dealCallOfLead.get(lead) : undefined;
@@ -196,11 +192,49 @@ export function creditPayments(input: {
       return assigned ? [assigned, "assigned"] : [undefined, "none"];
     })();
 
+    return {
+      call: call || undefined,
+      closer,
+      closerVia: closer ? closerVia : "none",
+      setter,
+      setterVia: setter ? setterVia : "none",
+    };
+  };
+}
+
+export function creditPayments(input: CreditInput & { payments: CreditPayment[] }): CreditResult {
+  const repsFor = repResolver(input);
+  const byMember: Record<string, RepCredit> = {};
+  const credit = (m: CreditMember | undefined, field: "closerCents" | "setterCents", v: number) => {
+    if (!m) return;
+    const row = (byMember[m.id] ??= {
+      memberId: m.id,
+      name: m.name,
+      role: m.role,
+      closerCents: 0,
+      setterCents: 0,
+      payments: 0,
+    });
+    row[field] += v;
+    row.payments += 1;
+  };
+
+  const unassigned: string[] = [];
+  let verifiedCents = 0;
+  const via: CreditResult["via"] = {
+    closer: { payment: 0, report: 0, calendar: 0, none: 0 },
+    setter: { payment: 0, report: 0, link: 0, call: 0, assigned: 0, none: 0 },
+  };
+  for (const p of input.payments) {
+    const amount = verifiedAmount(p);
+    if (amount <= 0) continue;
+    verifiedCents += amount;
+    const { closer, closerVia, setter, setterVia } = repsFor(p);
     if (closer) credit(closer, "closerCents", amount);
     else unassigned.push(p.id);
     if (setter) credit(setter, "setterCents", amount);
-    via.closer[closer ? closerVia : "none"] += 1;
-    via.setter[setter ? setterVia : "none"] += 1;
+    via.closer[closerVia] += 1;
+    via.setter[setterVia] += 1;
   }
   return { byMember, unassigned, verifiedCents, via };
 }

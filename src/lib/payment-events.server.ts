@@ -26,6 +26,7 @@
 import { paymentProgress, type ScheduleItemRow } from "./mentee-payments";
 import { db, fireOnce, leadSummary } from "./notify.server";
 import { escapeLike } from "./sql-like";
+import { repResolver, type CreditCall, type CreditMember } from "./rep-credit";
 
 type PaymentRow = {
   id: string;
@@ -42,6 +43,10 @@ type PaymentRow = {
   /** Set when the payment was logged by hand (team_members ids). */
   closer_member_id: string | null;
   setter_member_id: string | null;
+  /** What the processor says was bought, and how (Whop sends these). */
+  product_name: string | null;
+  payment_type: string | null;
+  payment_method: string | null;
   // Processors with no lead behind them (Stan through Zapier) send the
   // buyer's name and phone with the payment, so the message can still say
   // who paid.
@@ -59,7 +64,7 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
     const { data: p } = await db
       .from("payments")
       .select(
-        "id, status, processor, source_connector, amount_cents, currency, original_amount_cents, original_currency, failure_reason, client_id, collected_at, closer_member_id, setter_member_id, raw",
+        "id, status, processor, source_connector, amount_cents, currency, original_amount_cents, original_currency, failure_reason, client_id, collected_at, closer_member_id, setter_member_id, product_name, payment_type, payment_method, raw",
       )
       .eq("org_id", orgId)
       .eq("id", paymentId)
@@ -106,7 +111,7 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
     const closer =
       logged.closer ?? (sale?.closerName ? { name: sale.closerName, userId: null } : null);
     const setter =
-      logged.setter ?? (sale?.setterId ? { name: sale.setterName, userId: sale.setterId } : null);
+      logged.setter ?? (sale?.setterName ? { name: sale.setterName, userId: sale.setterId } : null);
     // Tag the closer and setter on the deal in Discord when their roster
     // entry has a Discord user; otherwise the message names them.
     const mentions = new Set<string>();
@@ -117,9 +122,10 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
       phone: payment.raw?.phone?.trim() || null,
       email,
     };
-    // No client record (most processor payments, and Stan): name the product
-    // by matching the amount to an offer's price or one of its plans.
+    // The product the processor says was bought wins. Without one: the
+    // client's offer, else match the amount to an offer's price or plan.
     const product =
+      payment.product_name ??
       c?.offer_name ??
       (await offerByAmount(orgId, payment.amount_cents)) ??
       (payment.raw as { product?: string | null } | null)?.product ??
@@ -144,6 +150,9 @@ export async function announcePayment(orgId: string, paymentId: string | null | 
             ? payment.processor
             : payment.source_connector) ?? payment.processor,
         failure_reason: succeeded ? null : payment.failure_reason,
+        // Paid in full or an installment, and how (card, Klarna, Affirm...).
+        payment_type: payment.payment_type,
+        payment_method: payment.payment_method,
         email,
         lead_id: lead?.id ?? null,
         lead: lead
@@ -198,62 +207,81 @@ async function loggedReps(orgId: string, payment: PaymentRow) {
   return { closer: pick(payment.closer_member_id), setter: pick(payment.setter_member_id) };
 }
 
-/** The buyer's latest call with a closer on it: closer, setter, deal value. */
+/**
+ * Who sold to this buyer, and the deal's value — by the same rules verified
+ * cash uses (rep-credit.ts), so a payment's message names the reps it is
+ * credited to: the deal's call (closed first, else latest), its reported
+ * closer (else the calendar it was booked on), and the setter the closer
+ * named ("Who set this call?"), else the lead's owner — and nobody when the
+ * closer said the lead booked themselves.
+ */
 export async function saleFor(orgId: string, email: string | null) {
   if (!email) return null;
-  const { data: call } = await db
-    .from("calls")
-    .select("closer_name, closer_id, setter_id, contract_value_cents, closed")
+  const pattern = escapeLike(email.trim());
+  const { data: leadRow } = await db
+    .from("leads")
+    .select("id, dm_setter_member_id, assigned_setter_id")
     .eq("org_id", orgId)
-    .ilike("lead_email", escapeLike(email))
-    .not("closer_name", "is", null)
+    .ilike("email", pattern)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!call) return null;
-  const c = call as {
-    closer_name: string | null;
-    setter_id: string | null;
-    contract_value_cents: number | null;
-  };
-  // Calls rarely carry a setter; the lead's assigned setter in the CRM is
-  // the next best record of who set it.
-  if (!c.setter_id) {
-    const { data: lead } = await db
-      .from("leads")
-      .select("assigned_setter_id")
-      .eq("org_id", orgId)
-      .ilike("email", escapeLike(email))
-      .not("assigned_setter_id", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    c.setter_id = (lead?.assigned_setter_id as string | undefined) ?? null;
-  }
-  let setterName: string | null = null;
-  if (c.setter_id) {
-    const { data: tm } = await db
-      .from("team_members")
-      .select("name")
-      .eq("org_id", orgId)
-      .eq("user_id", c.setter_id)
-      .limit(1)
-      .maybeSingle();
-    setterName = (tm?.name as string | undefined) ?? null;
-    if (!setterName) {
+  const lead = leadRow as {
+    id: string;
+    dm_setter_member_id: string | null;
+    assigned_setter_id: string | null;
+  } | null;
+
+  const CALL_COLS =
+    "id, lead_id, lead_email, closed, scheduled_for, closer_name, setter_id, setter_member_id, self_booked, host_email, host_name, contract_value_cents";
+  const [byEmail, byLead, members] = await Promise.all([
+    db.from("calls").select(CALL_COLS).eq("org_id", orgId).ilike("lead_email", pattern),
+    lead
+      ? db.from("calls").select(CALL_COLS).eq("org_id", orgId).eq("lead_id", lead.id)
+      : Promise.resolve({ data: [] }),
+    db.from("team_members").select("id, name, role, user_id, calendar_email").eq("org_id", orgId),
+  ]);
+  type SaleCall = CreditCall & { contract_value_cents: number | null };
+  const calls = [
+    ...new Map(
+      [...((byEmail.data ?? []) as SaleCall[]), ...((byLead.data ?? []) as SaleCall[])].map((c) => [
+        c.id,
+        c,
+      ]),
+    ).values(),
+  ];
+  if (!calls.length) return null;
+
+  const reps = repResolver({
+    clients: [{ id: "buyer", lead_id: lead?.id ?? null, email }],
+    calls,
+    leadOwner: lead ? { [lead.id]: lead.dm_setter_member_id } : {},
+    leadSetter: lead ? { [lead.id]: lead.assigned_setter_id } : {},
+    members: (members.data ?? []) as CreditMember[],
+  })({ client_id: "buyer", call_id: null, closer_member_id: null, setter_member_id: null });
+  const call = reps.call as SaleCall | undefined;
+
+  // A setter with a login but no roster row is still named, from their profile.
+  let setterName = reps.setter?.name ?? null;
+  let setterId = reps.setter?.user_id ?? null;
+  if (!reps.setter && !call?.self_booked) {
+    const user = call?.setter_id ?? lead?.assigned_setter_id ?? null;
+    if (user) {
       const { data: prof } = await db
         .from("profiles")
         .select("display_name")
-        .eq("id", c.setter_id)
+        .eq("id", user)
         .maybeSingle();
       setterName = (prof?.display_name as string | undefined) ?? null;
+      setterId = setterName ? user : null;
     }
   }
+
   return {
-    closerName: c.closer_name,
-    setterId: c.setter_id,
+    closerName: reps.closer?.name ?? call?.closer_name ?? null,
+    setterId,
     setterName,
-    contractValueCents: Number(c.contract_value_cents) || 0,
+    contractValueCents: Number(call?.contract_value_cents) || 0,
   };
 }
 

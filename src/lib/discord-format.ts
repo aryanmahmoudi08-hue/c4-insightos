@@ -24,6 +24,8 @@
  */
 
 import { eventCatalogEntry } from "./event-catalog";
+import { PAYMENT_TYPE_LABELS, type PaymentTypeKey } from "./payments-ledger";
+import { paymentMethodLabel } from "./whop-payment";
 import { platformLabel, statusLabel, timeOfDayLabel } from "./content-events";
 
 /** Discord's hard limit for `content`. */
@@ -1551,6 +1553,15 @@ function payment(failed: boolean, p: Record<string, unknown>): Body {
       lines(
         plain("Processor", PROCESSOR_LABELS[text(p.processor).toLowerCase()] ?? p.processor),
         plain("Product", p.product ?? p.offer_name),
+        plain("Plan", PAYMENT_TYPE_LABELS[text(p.payment_type) as PaymentTypeKey] ?? ""),
+        // Card is the default; financing (Klarna, Affirm) and the rest are
+        // worth saying.
+        plain(
+          "Paid with",
+          text(p.payment_method) && text(p.payment_method) !== "card"
+            ? paymentMethodLabel(text(p.payment_method))
+            : "",
+        ),
         plain("Payment #", failed ? "" : paymentNumber(p)),
       ),
       gap,

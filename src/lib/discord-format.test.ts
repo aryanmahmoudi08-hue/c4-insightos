@@ -401,6 +401,28 @@ describe("payment messages", () => {
     expect(msg.content).toContain("(<https://app/leads?leadId=L1>)");
   });
 
+  it("says paid in full or installment, and Klarna/Affirm, but not plain card", () => {
+    const klarna = fmtBody("payment.collected", {
+      ...base,
+      processor: "whop",
+      product: "Career AI Accelerator",
+      payment_type: "pif",
+      payment_method: "klarna",
+    });
+    expect(klarna.content).toContain("Product: Career AI Accelerator");
+    expect(klarna.content).toContain("Plan: Paid in Full");
+    expect(klarna.content).toContain("Paid with: Klarna");
+    const card = fmtBody("payment.collected", {
+      ...base,
+      payment_type: "installment",
+      payment_method: "card",
+    });
+    expect(card.content).toContain("Plan: Installment");
+    expect(card.content).not.toContain("Paid with");
+    const unknown = fmtBody("payment.collected", { ...base });
+    expect(unknown.content).not.toContain("Plan:");
+  });
+
   it("never shows a failure's reason or attempt on a collected payment", () => {
     const msg = fmtBody("payment.collected", {
       ...base,
