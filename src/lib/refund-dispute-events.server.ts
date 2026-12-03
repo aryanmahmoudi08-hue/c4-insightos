@@ -69,16 +69,20 @@ export async function recordRefundOrDispute(
   // The payment it reverses, when we recorded it.
   let paymentId: string | null = null;
   let paymentAmountCents: number | null = null;
+  let paymentProduct: string | null = null;
   if (input.paymentExternalId) {
     const { data } = await db
       .from("payments")
-      .select("id, amount_cents, raw")
+      .select("id, amount_cents, raw, product_name")
       .eq("org_id", orgId)
       .eq("external_id", input.paymentExternalId)
       .maybeSingle();
     if (data) {
       paymentId = data.id;
       paymentAmountCents = Number(data.amount_cents) || null;
+      // Refund and dispute payloads rarely say what was bought; the
+      // payment we saved often does.
+      paymentProduct = (data.product_name as string | null) ?? null;
       // Some dispute payloads (Stripe's) carry no buyer email; the payment
       // we saved does.
       const rawEmail = (data.raw as { email?: string | null } | null)?.email;
@@ -108,7 +112,7 @@ export async function recordRefundOrDispute(
         email,
         name: input.name?.trim() || null,
         phone: input.phone?.trim() || null,
-        product: input.product?.trim() || null,
+        product: input.product?.trim() || paymentProduct,
         lead_id: lead?.id ?? null,
         raw: (input.raw ?? {}) as never,
         occurred_at: occurredAt,
@@ -138,6 +142,7 @@ export async function recordRefundOrDispute(
     originalCents,
     currency,
     lead,
+    paymentProduct,
   });
   return { id: rowId, announced };
 }
@@ -152,6 +157,8 @@ async function announceRefundOrDispute(
     originalCents: number | null;
     currency: string;
     lead: Awaited<ReturnType<typeof leadSummary>> | null;
+    /** The refunded/disputed payment's product, when we saved one. */
+    paymentProduct?: string | null;
   },
 ): Promise<boolean> {
   if (!rowId) return false;
@@ -168,6 +175,7 @@ async function announceRefundOrDispute(
 
   const product =
     input.product?.trim() ||
+    ctx.paymentProduct ||
     (ctx.usdCents ? await offerByAmount(orgId, ctx.usdCents) : null) ||
     null;
   const tier = await tierFor(orgId, product, ctx.lead);

@@ -324,4 +324,129 @@ describe.skipIf(!isLocal)("a Whop sale, end to end", () => {
     expect(report.unassigned).toHaveLength(1);
     expect(report.unassigned[0]).toMatchObject({ amountCents: 300000, processor: "whop" });
   });
+  describe("refunds and disputes", () => {
+    const payId = () => (firstEvent.data as { id: string }).id;
+    const event = (type: string, data: Record<string, unknown>) => ({
+      id: `evt_${randomUUID()}`,
+      type,
+      timestamp: new Date().toISOString(),
+      api_version: "v1",
+      data,
+    });
+    const firstPayment = async () => {
+      const { data } = await admin
+        .from("payments")
+        .select("id, status")
+        .eq("org_id", ws.orgId)
+        .eq("external_id", payId())
+        .single();
+      return data as { id: string; status: string };
+    };
+    const announced = async (type: string) => {
+      const { data } = await admin
+        .from("events")
+        .select("payload")
+        .eq("org_id", ws.orgId)
+        .eq("event_type", type);
+      return (data ?? []).map((e) => e.payload as Record<string, unknown>);
+    };
+    const verified = async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      return repCashReport(ws.orgId, ws.userId, today, today);
+    };
+
+    it("waits for a refund to go through before it changes anything", async () => {
+      const res = await send(
+        signed(
+          event("refund.created", {
+            id: "rfnd_rehearsal",
+            payment: { id: payId() },
+            status: "pending",
+            amount: 1000,
+            currency: "usd",
+            reason: "requested_by_customer",
+          }),
+        ),
+      );
+      expect(await res.json()).toMatchObject({ ok: true, announced: false });
+      expect((await firstPayment()).status).toBe("paid");
+      expect(await announced("payment.refunded")).toEqual([]);
+    });
+
+    it("takes a partial refund off the sale, and off the reps' verified cash", async () => {
+      const before = await verified();
+      const res = await send(
+        signed(
+          event("refund.updated", {
+            id: "rfnd_rehearsal",
+            payment: { id: payId() },
+            status: "succeeded",
+            amount: 1000,
+            currency: "usd",
+            reason: "requested_by_customer",
+          }),
+        ),
+      );
+      expect(await res.json()).toMatchObject({ ok: true, announced: true });
+      expect((await firstPayment()).status).toBe("partial");
+
+      const after = await verified();
+      expect(before.verifiedCents - after.verifiedCents).toBe(100000);
+      const casey = (r: typeof after) => r.reps.find((x) => x.memberId === closerId)!.closerCents;
+      const sam = (r: typeof after) => r.reps.find((x) => x.memberId === setterId)!.setterCents;
+      expect(casey(before) - casey(after)).toBe(100000);
+      expect(sam(before) - sam(after)).toBe(100000);
+
+      const [refund] = await announced("payment.refunded");
+      expect(refund).toMatchObject({
+        amount_cents: 100000,
+        processor: "whop",
+        email: BUYER,
+        product: "Career AI Accelerator",
+        closer_name: "Casey Closer",
+        setter_name: "Sam Setter",
+      });
+      const { content } = formatDiscordMessage("payment.refunded", refund);
+      expect(content).toContain("Casey Closer");
+      expect(content).toContain("Sam Setter");
+    });
+
+    it("records a chargeback with its deadline, names the reps, and posts again when it's decided", async () => {
+      const due = new Date(Date.now() + 7 * 86400e3).toISOString();
+      const dispute = (status: string) =>
+        event(status === "needs_response" ? "dispute.created" : "dispute.updated", {
+          id: "dspt_rehearsal",
+          payment: { id: payId(), user: {} },
+          status,
+          reason: "fraudulent",
+          amount: { amount: "2000.00", currency: "usd" },
+          evidence_due_at: due,
+        });
+      await send(signed(dispute("needs_response")));
+      const { data: rows } = await admin
+        .from("payment_disputes")
+        .select("kind, status, amount_cents, payment_id, email, evidence_due_at")
+        .eq("org_id", ws.orgId)
+        .eq("external_id", "dspt_rehearsal");
+      expect(rows).toHaveLength(1);
+      expect(rows![0]).toMatchObject({
+        kind: "dispute",
+        status: "needs_response",
+        amount_cents: 200000,
+        payment_id: (await firstPayment()).id,
+        email: BUYER, // from the payment we saved; the dispute carried none
+      });
+      expect(new Date(rows![0].evidence_due_at as string).getTime()).toBe(new Date(due).getTime());
+      const [opened] = await announced("payment.disputed");
+      expect(opened).toMatchObject({ closer_name: "Casey Closer", setter_name: "Sam Setter", reason: "fraudulent" });
+
+      // Whop resending the same state posts nothing new; a decision does.
+      await send(signed(dispute("needs_response")));
+      expect(await announced("payment.disputed")).toHaveLength(1);
+      await send(signed(dispute("won")));
+      expect(await announced("payment.dispute_resolved")).toHaveLength(1);
+      // A dispute alone doesn't take the money off; only a refund or a loss does.
+      expect((await firstPayment()).status).toBe("partial");
+    });
+  });
 });
