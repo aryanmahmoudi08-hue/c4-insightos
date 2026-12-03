@@ -97,7 +97,7 @@ export async function listClientWorkspaces(
 }
 
 /**
- * A new client workspace and the invite for its first admin. With `orgId`,
+ * A new client workspace and the invite for its owner. With `orgId`,
  * re-invites an existing client workspace (e.g. the first email was wrong)
  * instead of creating another.
  */
@@ -157,7 +157,7 @@ export async function createClientWorkspace(
       .limit(1);
     if (cErr) throw new Error(cErr.message);
     if ((claimed ?? []).length) {
-      throw new Error("That workspace already has its admin. They can approve their own team.");
+      throw new Error("That workspace already has its owner. They can approve their own team.");
     }
   } else {
     const name = (input.name ?? "").trim();
@@ -174,7 +174,7 @@ export async function createClientWorkspace(
 
   const { data: invite, error: iErr } = await db
     .from("workspace_invites")
-    .insert({ org_id: orgId, email, role: "admin", created_by: userId })
+    .insert({ org_id: orgId, email, role: "owner", created_by: userId })
     .select("id")
     .single();
   if (iErr) throw new Error(iErr.message);
@@ -197,7 +197,8 @@ export async function cancelWorkspaceInvite(inviteId: string, userId: string, db
 
 /**
  * At sign-in, for someone with no workspace: if their verified email has an
- * open invite, make them that workspace's admin. Claimed atomically, so the
+ * open invite, make them that workspace's owner (it's their business: they
+ * approve their team and their payments). Claimed atomically, so the
  * same invite can't be used twice. Returns whether a membership was made.
  */
 export async function claimWorkspaceInvite(userId: string, db: Db = admin): Promise<boolean> {

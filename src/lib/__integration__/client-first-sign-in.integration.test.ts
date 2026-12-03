@@ -84,12 +84,12 @@ describe.skipIf(!isLocal)("a new client's first sign-in", () => {
 
   let founder: { id: string; client: SupabaseClient };
 
-  it("puts the invited admin in their new workspace on first load", async () => {
+  it("puts the invited owner in their new workspace on first load", async () => {
     founder = await signUp(clientEmail);
     const ws = await ensureWorkspaceForUser(founder.id);
     expect(ws).toMatchObject({
       org_id: clientOrgId,
-      role: "admin",
+      role: "owner",
       organizations: { name: "Northside Coaching" },
     });
     // Second load: same workspace, no second membership.

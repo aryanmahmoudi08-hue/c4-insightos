@@ -18,7 +18,7 @@ type WorkspaceMembership = {
  * renders "Access Required" for that state instead of the app shell. The
  * sanctioned ways to acquire a membership are the request-access ->
  * admin-approval flow (submit_membership_request / approve_membership_request)
- * and, for the first admin of a new client workspace, an invite an Ascend
+ * and, for the owner of a new client workspace, an invite an Ascend
  * operator created for their exact, verified email (client-workspaces.server).
  */
 export async function ensureWorkspaceForUser(userId: string): Promise<WorkspaceMembership | null> {

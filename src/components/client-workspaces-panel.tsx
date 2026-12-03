@@ -44,7 +44,7 @@ function previewRows(): ClientWorkspaceRow[] {
 
 const STATE_LABEL = {
   waiting: "Waiting to sign in",
-  joined: "Admin joined",
+  joined: "Owner joined",
   cancelled: "Cancelled",
 };
 const STATE_TONE = {
@@ -55,8 +55,8 @@ const STATE_TONE = {
 
 /**
  * New client workspaces: Ascend's owners and admins create one and name its
- * first admin's email. That person signs in with the same email (Google or
- * password) and lands as the workspace's admin. Renders nothing for anyone
+ * owner's email. That person signs in with the same email (Google or
+ * password) and lands as the workspace's owner. Renders nothing for anyone
  * else — the server decides who that is.
  */
 export function ClientWorkspacesPanel() {
@@ -90,7 +90,7 @@ export function ClientWorkspacesPanel() {
       toast.success(
         devBypass
           ? "Preview only: nothing was created."
-          : `Done. When ${email.trim()} signs in${r.existingUser ? " again" : ""}, they'll be the workspace admin.`,
+          : `Done. When ${email.trim()} signs in${r.existingUser ? " again" : ""}, they'll be the workspace owner.`,
       );
       setName("");
       setEmail("");
@@ -129,9 +129,9 @@ export function ClientWorkspacesPanel() {
           <Building2 className="h-4 w-4 text-muted-foreground" /> Client workspaces
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Set up a workspace for a new client and name its first admin. When they sign in with that
-          exact email (Google or password), they become the admin and can approve their own team.
-          Only Ascend's owners and admins see this.
+          Set up a workspace for a new client and name its owner. When they sign in with that exact
+          email (Google or password), they become its owner: they approve their own team and
+          payments. Only Ascend's owners and admins see this.
         </p>
       </div>
 
@@ -170,7 +170,7 @@ export function ClientWorkspacesPanel() {
           </div>
         )}
         <div className="space-y-1.5">
-          <Label htmlFor="cw-email">Admin's email</Label>
+          <Label htmlFor="cw-email">Owner's email</Label>
           <Input
             id="cw-email"
             type="email"
@@ -182,7 +182,7 @@ export function ClientWorkspacesPanel() {
         </div>
         <Button type="submit" disabled={add.isPending}>
           <Plus className="h-4 w-4" />
-          {reinvite ? "Invite admin" : "Create workspace"}
+          {reinvite ? "Invite owner" : "Create workspace"}
         </Button>
       </form>
 
@@ -196,7 +196,7 @@ export function ClientWorkspacesPanel() {
             <thead>
               <tr className="border-b border-border text-left text-2xs uppercase tracking-wider text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Workspace</th>
-                <th className="px-4 py-2 font-medium">Admin's email</th>
+                <th className="px-4 py-2 font-medium">Owner's email</th>
                 <th className="px-4 py-2 font-medium">Status</th>
                 <th className="px-4 py-2 text-right font-medium">Members</th>
                 <th className="px-4 py-2" />

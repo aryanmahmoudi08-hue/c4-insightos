@@ -82,7 +82,7 @@ describe("client workspaces", () => {
       .select("org_id, role")
       .eq("user_id", userId)
       .single();
-    expect(m).toEqual({ org_id: r.orgId, role: "admin" });
+    expect(m).toEqual({ org_id: r.orgId, role: "owner" });
 
     // Used up: no second claim, and the list shows it joined.
     expect(await claimWorkspaceInvite(userId, admin)).toBe(false);
