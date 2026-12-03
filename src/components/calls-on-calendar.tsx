@@ -67,7 +67,6 @@ import { EmptyState } from "@/components/empty-state";
 import {
   AtSign,
   CalendarClock,
-  Check,
   ChevronDown,
   Clock,
   ExternalLink,
@@ -321,26 +320,46 @@ const STATUS_TONE: Record<OverallConfirmationStatus, string> = {
   rescheduled: "border-border/60 bg-muted/25 text-spectrum-cold",
 };
 
-// The ORIGINAL status's color, used only for cancelled/rescheduled booking
-// boxes (item 6) — border + text, never a fill. Distinct from STATUS_SOLID
-// (which is a fill+text pair for an ACTIVE status) because a cancelled/
-// rescheduled box's fill is always the calendar surface color, not a status
-// color; only the border/text preserve which status it used to be.
-const ORIGINAL_STATUS_ACCENT: Record<
-  NonNullable<CallConfirmationRow>["previous_status"] & string,
-  { border: string; text: string }
-> = {
-  awaiting: { border: "border-muted-foreground/60", text: "text-muted-foreground" },
-  confirmed: {
-    border: "border-[color:var(--color-success)]",
-    text: "text-[color:var(--color-success)]",
-  },
-  overdue: { border: "border-destructive", text: "text-destructive" },
-  at_risk: {
-    border: "border-[color:var(--color-warning)]",
-    text: "text-[color:var(--color-warning)]",
-  },
+/** The status in a word or two, for the second line of a booking. */
+const STATUS_SHORT: Record<OverallConfirmationStatus, string> = {
+  confirmed: "Confirmed",
+  awaiting: "Awaiting",
+  overdue: "Overdue",
+  at_risk: "At risk",
+  cancelled: "Cancelled",
+  rescheduled: "Rescheduled",
 };
+
+/** Text colour for that word: the read-as-text tones, not the fills. */
+const STATUS_TEXT: Record<OverallConfirmationStatus, string> = {
+  confirmed: "text-[color:var(--color-success)]",
+  awaiting: "text-muted-foreground",
+  overdue: "text-destructive",
+  at_risk: "text-[color:var(--color-warning)]",
+  cancelled: "text-muted-foreground",
+  rescheduled: "text-spectrum-cold",
+};
+
+/** The status dot every booking, legend and filter tile shares. */
+function StatusDot({
+  status,
+  className,
+}: {
+  status: OverallConfirmationStatus;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      style={statusStyle(status)}
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+        status === "cancelled"
+          ? "border border-muted-foreground/60 bg-transparent"
+          : "bg-[color:var(--status-color)]"
+      } ${className ?? ""}`}
+    />
+  );
+}
 
 const STATUS_LABEL: Record<OverallConfirmationStatus, string> = {
   confirmed: "Confirmed",
@@ -349,27 +368,6 @@ const STATUS_LABEL: Record<OverallConfirmationStatus, string> = {
   at_risk: "At risk",
   cancelled: "Cancelled",
   rescheduled: "Rescheduled",
-};
-
-// Legend-only presentation (Priority 41) — a solid dot color and a small
-// glyph per status, layered on top of STATUS_TONE/STATUS_LABEL rather than
-// a third parallel status list, so the legend can never say something the
-// actual event blocks don't.
-const LEGEND_DOT: Record<OverallConfirmationStatus, string> = {
-  confirmed: "border-[color:var(--color-success)] bg-[color:var(--color-success)]",
-  awaiting: "border-muted-foreground/60 bg-muted-foreground/40",
-  overdue: "border-destructive bg-destructive",
-  at_risk: "border-[color:var(--color-warning)] bg-[color:var(--color-warning)]",
-  cancelled: "border-border bg-transparent",
-  rescheduled: "border-spectrum-cold bg-spectrum-cold",
-};
-const LEGEND_ICON: Record<OverallConfirmationStatus, string> = {
-  confirmed: "✓",
-  awaiting: "…",
-  overdue: "!",
-  at_risk: "⚠",
-  cancelled: "✕",
-  rescheduled: "↻",
 };
 
 // Structured cancellation/reschedule reasons (Priority 6/48) — a fixed
@@ -1040,9 +1038,7 @@ export function CallsOnCalendar() {
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="metric-chip h-6 w-6 rounded-[0.45rem] text-[11px] font-bold">
-                    {LEGEND_ICON[status]}
-                  </span>
+                  <StatusDot status={status} />
                   <span className="min-w-0 break-words text-3xs font-semibold uppercase leading-tight tracking-[0.09em] text-foreground/75">
                     {STATUS_LABEL[status]}
                   </span>
@@ -1065,22 +1061,18 @@ export function CallsOnCalendar() {
             since this legend isn't sitting on a colored status card. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-3xs text-muted-foreground">
           <span className="font-semibold text-foreground">Pre-call Sequences:</span>
-          <div className="flex items-center gap-1.5">
-            <span className="grid h-2.5 w-2.5 shrink-0 place-items-center rounded-full border border-foreground/30 bg-transparent" />
-            <span>Not sent</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="grid h-2.5 w-2.5 shrink-0 place-items-center rounded-full border border-muted-foreground/60 bg-muted-foreground/40">
-              <Mail className="h-2 w-2 text-background" />
-            </span>
-            <span>Sent, no response</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="grid h-2.5 w-2.5 shrink-0 place-items-center rounded-full border border-[color:var(--color-success)] bg-[color:var(--color-success)]">
-              <Check className="h-2 w-2 text-background" strokeWidth={3.5} />
-            </span>
-            <span>Responded</span>
-          </div>
+          {(["not_sent", "sent", "responded"] as const).map((state) => (
+            <div key={state} className="flex items-center gap-1.5">
+              <SequenceDot state={state} />
+              <span>
+                {state === "not_sent"
+                  ? "Not sent"
+                  : state === "sent"
+                    ? "Sent, no response"
+                    : "Responded"}
+              </span>
+            </div>
+          ))}
         </div>
 
         {/* Timeline / agenda / month / year */}
@@ -1609,36 +1601,33 @@ function TimelineGrid({
   );
 }
 
-function statusIcon(status: OverallConfirmationStatus) {
-  if (status === "cancelled") return "✕";
-  if (status === "confirmed") return "✓";
-  if (status === "at_risk") return "⚠";
-  if (status === "overdue") return "!";
-  return "…";
+type SequenceState = "not_sent" | "sent" | "responded";
+
+/**
+ * One pre-call touchpoint, as a plain dot: hollow when not sent, grey when
+ * sent with no response, green when they responded — the only state that
+ * means someone on the other end acted, so it's the only one in colour.
+ * No icons inside: at this size they read as noise, and the fill alone
+ * already tells the three apart. Smaller in a narrow booking (@container).
+ */
+function SequenceDot({ state, title }: { state: SequenceState; title?: string }) {
+  return (
+    <span
+      title={title}
+      className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full @[100px]:h-2 @[100px]:w-2 ${
+        state === "responded"
+          ? "bg-[color:var(--color-success)]"
+          : state === "sent"
+            ? "bg-muted-foreground/55"
+            : "border border-muted-foreground/45 bg-transparent"
+      }`}
+    />
+  );
 }
 
-// Five small circles for the canonical touchpoint sequence (items 19-23) —
-// pure derivation off deriveTouchpointStatus, so a circle can never show
-// green unless a response is actually recorded (item 23). Three visually
-// distinct states, none of which can be confused for another: empty/no fill
-// (not sent), light-gray fill + envelope icon (sent, no response — an
-// in-progress, neutral outcome, never green and never a checkmark), and
-// green fill + checkmark (responded — the only state that means someone on
-// the other end actually acted). The gray fill and its icon color are fixed
-// (not a dark/light-inverting pair) since the fill itself doesn't change
-// between themes — only the checkmark on the green "responded" state does.
-//
-// Sizing is CSS container-query driven (against the booking button's own
-// @container, not columnCount) rather than JS-computed: full size whenever
-// the button is actually wide enough to hold it (@[100px]:), the small
-// fallback otherwise. That's a deliberate correction — sizing off
-// columnCount alone shrank the circles on every overlapping booking even
-// when the column was still plenty wide (e.g. a 2-way overlap in a roomy
-// view), which read as inconsistent. This way two calls at the same time in
-// a wide view get full-size circles just like a single call does; only a
-// column that's genuinely too narrow (verified: below 100px, five full
-// circles plus the icon they'd need would clip) drops to the small,
-// icon-less fallback that was already proven safe at every overlap width.
+// The five touchpoints of the canonical sequence (items 19-23), derived off
+// deriveTouchpointStatus so a dot can never show green unless a response
+// is actually recorded (item 23).
 function ConfirmationCircles({
   confirmation,
   scheduledFor,
@@ -1649,37 +1638,20 @@ function ConfirmationCircles({
   className?: string;
 }) {
   return (
-    <div className={`flex shrink-0 items-center gap-0 @[100px]:gap-0.5 ${className ?? ""}`}>
+    // Callers that hide it at some widths pass their own display classes.
+    <div className={`shrink-0 items-center gap-[3px] ${className ?? "flex"}`}>
       {TOUCHPOINT_SEQUENCE.map((tp) => {
         const status = deriveTouchpointStatus(tp, confirmation, scheduledFor);
-        const responded = status === "responded";
-        const sentNoResponse = status === "manually_sent" || status === "scheduled";
-        const stateLabel = responded
-          ? "Responded"
-          : sentNoResponse
-            ? "Sent, no response"
-            : "Not sent";
+        const state: SequenceState =
+          status === "responded"
+            ? "responded"
+            : status === "manually_sent" || status === "scheduled"
+              ? "sent"
+              : "not_sent";
+        const stateLabel =
+          state === "responded" ? "Responded" : state === "sent" ? "Sent, no response" : "Not sent";
         return (
-          <span
-            key={tp}
-            title={`${TOUCHPOINT_LABELS[tp]} — ${stateLabel}`}
-            className={`grid h-1 w-1 shrink-0 place-items-center rounded-full border @[100px]:h-2.5 @[100px]:w-2.5 ${
-              responded
-                ? "border-[color:var(--color-success)] bg-[color:var(--color-success)]"
-                : sentNoResponse
-                  ? "border-muted-foreground/60 bg-muted-foreground/40"
-                  : "border-current/30 bg-transparent"
-            }`}
-          >
-            {/* Below 100px the dot itself is only 4px — too small to also
-                hold a legible icon without overflowing it. The fill/border
-                distinction alone still carries the three real states there;
-                the icon is a bonus once there's room, never the only signal. */}
-            {responded && (
-              <Check className="hidden h-2 w-2 text-background @[100px]:block" strokeWidth={3.5} />
-            )}
-            {sentNoResponse && <Mail className="hidden h-2 w-2 text-background @[100px]:block" />}
-          </span>
+          <SequenceDot key={tp} state={state} title={`${TOUCHPOINT_LABELS[tp]}: ${stateLabel}`} />
         );
       })}
     </div>
@@ -1715,20 +1687,10 @@ function CallBlock({
 }) {
   const { call, lead, confirmation, overallStatus, quality, nextAction, checklist, checklistDone } =
     entry;
-  // Item 26 correction: 2+ overlapping calls split this column narrow enough
-  // that the old single-line "Name — Closer" + full-size circles layout
-  // could shrink the name span to 0px (measured, confirmed defect: at
-  // columnCount 2 the name span hit width:0 at both a 1400px and an 820px
-  // viewport). Any overlap ("compact", columnCount>=2) drops the status icon
-  // and the closer suffix to guarantee the two hard requirements — the lead
-  // name keeps a protected, non-zero minimum width, and all five circles
-  // stay full and unclipped (verified: they still measurably overlapped the
-  // button's right edge at columnCount 2 with the icon kept and full-size
-  // closer text competing for the same row — dropping both was the only
-  // combination that held at every measured overlap width). "tight" (3+-way,
-  // genuinely narrower again) shrinks the circles and the name floor further
-  // on top of that.
-  const compact = columnCount >= 2;
+  // Item 26: overlapping calls split a column narrow. The lead name keeps a
+  // non-zero floor at any width; the closer, the status word and the dots'
+  // size key off the box's real width (@container), and a 3+-way overlap
+  // ("tight") lowers the name floor and the gaps further.
   const tight = columnCount >= 3;
   const isCancelled = overallStatus === "cancelled";
   const isRescheduled = overallStatus === "rescheduled";
@@ -1751,101 +1713,84 @@ function CallBlock({
   const roomy = blockHeight >= 48;
   const leadLine = `${displayName(lead?.full_name ?? lead?.handle) || "Unknown"} — ${displayName(closerName)}`;
 
-  // Cancelled/rescheduled (item 6): fill matches the calendar surface (never
-  // the status color), border + text come from the booking's ORIGINAL status
-  // (captured server-side in previous_status the instant it transitioned —
-  // see call-confirmations.server.ts's setOverallStatus), and the lead/closer
-  // line strikes through. A booking cancelled/rescheduled before ever having
-  // a previous_status (e.g. it was "awaiting" from creation) falls back to
-  // the awaiting accent rather than losing its border/text entirely.
-  if (isCancelled || isRescheduled) {
-    const accent = ORIGINAL_STATUS_ACCENT[confirmation?.previous_status ?? "awaiting"];
-    return (
-      <button
-        onClick={() => onSelect(call.id)}
-        style={style}
-        className={`cursor-pointer overflow-hidden rounded-md border-2 bg-card px-1.5 py-1 text-left text-3xs shadow-sm ${accent.border} ${accent.text}`}
-      >
-        <div className="flex items-center gap-1 font-semibold">
-          <span className="shrink-0">{statusIcon(overallStatus)}</span>
-          <span className="truncate line-through decoration-2">
-            {isCancelled ? "Canceled: " : "Rescheduled: "}
-            {leadLine}
-          </span>
-        </div>
-        <div className="truncate line-through opacity-80">{timeLabel}</div>
-      </button>
-    );
-  }
+  const leadName = displayName(lead?.full_name ?? lead?.handle) || "Unknown";
+  const previous = confirmation?.previous_status;
+  const title = [
+    `${leadName} with ${displayName(closerName)}`,
+    timeLabel,
+    STATUS_LABEL[overallStatus] +
+      ((isCancelled || isRescheduled) && previous
+        ? ` (was ${STATUS_LABEL[previous as OverallConfirmationStatus].toLowerCase()})`
+        : ""),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  // The status is carried by a solid left edge plus a quiet tint of the
-  // same colour (see .status-surface), straight off overallStatus so it can
-  // never drift from the legend. The whole block used to be a saturated
-  // gradient fill, which at eight bookings in a day made the calendar
-  // unreadable and matched nothing else in the app.
+  // One neutral card for every booking, like every other card in the app.
+  // The status is a dot and a word, not a colour wash: eight washed blocks
+  // in a day read as noise and matched nothing else here. A cancelled or
+  // rescheduled booking is the same card, dashed and struck through, so it
+  // stays readable without competing with the calls still happening.
+  const ended = isCancelled || isRescheduled;
   return (
     <button
       onClick={() => onSelect(call.id)}
-      style={{ ...style, ...statusStyle(overallStatus) }}
-      className="status-surface @container cursor-pointer overflow-hidden rounded-lg px-2 py-1 text-left text-3xs text-foreground shadow-sm"
+      style={style}
+      title={title}
+      className={`@container flex cursor-pointer flex-col justify-start overflow-hidden rounded-md border px-2 py-[3px] text-left text-3xs leading-[1.3] transition-colors ${
+        ended
+          ? "border-dashed border-muted-foreground/35 bg-transparent text-muted-foreground hover:bg-muted/30"
+          : "border-border bg-card text-foreground shadow-[var(--shadow-sm)] hover:border-foreground/20 hover:bg-muted/40"
+      }`}
     >
-      {/* Priority order when the box is narrow (item 26): 1) lead name,
-          2) closer, 3) the five confirmation circles. The lead name always
-          keeps a protected, non-zero minimum width — it can truncate but
-          never fully disappear. Any overlap (compact, 2+ calls sharing this
-          slot) drops the status icon; tight (3+-way overlap) shrinks the
-          name floor further on top of that.
-
-          Name and closer sit directly next to each other ("Name and
-          Closer") — neither is flex-1 (a greedy flex-1 name was pushing
-          closer, and the circles after it, all the way to the button's far
-          right edge with a large dead gap in between). A dedicated
-          zero-width spacer with flex-1 comes after them and does that
-          job instead, so the circles stay pinned to the right edge as a
-          consistent "status area" while name+closer form one left-aligned
-          cluster right next to the icon.
-
-          The closer suffix is NOT tied to columnCount — this card is a CSS
-          size container (@container), and the closer span only renders
-          (hidden below, inline at/above ~100px of ACTUAL rendered width)
-          once there's genuinely room for it. That's why a 2-way overlap in
-          Day view (one wide column split in two, still ~190px+) shows the
-          closer while the same 2-way overlap in a 7-column Week view
-          (~65-80px) doesn't — same columnCount, different real width. When
-          shown, closer has no width floor of its own, so it truncates/
-          shrinks away before the protected name floor ever gives up any
-          space. ConfirmationCircles is sized the same way (see its own
-          comment) — full-size whenever the button is wide enough, not
-          keyed off columnCount, so two overlapping calls in a roomy view
-          get the same circle size as a single call does. */}
-      <div className={`flex items-center font-semibold ${tight ? "gap-0.5" : "gap-1"}`}>
-        {!compact && <span className="shrink-0">{statusIcon(overallStatus)}</span>}
-        <span className={`${tight ? "min-w-[10px]" : "min-w-[18px]"} shrink truncate`}>
-          {displayName(lead?.full_name ?? lead?.handle) || "Unknown"}
+      {/* Narrow-box priority (item 26): the lead name always keeps a
+          non-zero floor; the closer only shows once the box is really
+          ~140px wide (@container), and truncates before the name does;
+          the sequence dots stay pinned right. */}
+      <div className={`flex min-w-0 items-center ${tight ? "gap-1" : "gap-1.5"}`}>
+        <StatusDot status={overallStatus} />
+        <span
+          className={`${tight ? "min-w-[10px]" : "min-w-[18px]"} shrink truncate font-medium ${
+            ended ? "line-through decoration-muted-foreground/60" : ""
+          }`}
+        >
+          {leadName}
         </span>
-        <span className="hidden min-w-0 shrink truncate text-[0.92em] font-normal opacity-80 @[100px]:inline">
-          and <span className="font-semibold">{displayName(closerName)}</span>
+        <span className="hidden min-w-0 shrink truncate text-muted-foreground @[140px]:inline">
+          · {displayName(closerName)}
         </span>
         <span className="min-w-0 flex-1" />
-        {call.scheduled_for && (
+        {!ended && call.scheduled_for && (
           <ConfirmationCircles
             confirmation={confirmation}
             scheduledFor={call.scheduled_for}
-            className="shrink-0"
+            className="hidden @[160px]:flex"
           />
         )}
       </div>
-      <div className="truncate opacity-80">{timeLabel}</div>
-      {roomy && (
-        <>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1 opacity-80">
-            <span>{quality}</span>
-            <span>
-              · {checklistDone}/{checklist.length}
-            </span>
+      <div className="flex min-w-0 items-center gap-1 pl-3.5 text-muted-foreground">
+        <span className="shrink-0 tabular-nums">{timeLabel}</span>
+        {/* Wide: the status in words. Narrow: the dot already says it, so
+            the name gets line one to itself and the sequence moves here;
+            too narrow for both, it's in the tooltip and the call drawer. */}
+        <span className={`hidden truncate @[160px]:inline ${STATUS_TEXT[overallStatus]}`}>
+          · {STATUS_SHORT[overallStatus]}
+        </span>
+        {!ended && call.scheduled_for && (
+          <ConfirmationCircles
+            confirmation={confirmation}
+            scheduledFor={call.scheduled_for}
+            className="ml-auto hidden @[96px]:flex @[160px]:hidden"
+          />
+        )}
+      </div>
+      {roomy && !ended && (
+        <div className="mt-1 space-y-0.5 pl-3.5 text-muted-foreground">
+          <div className="truncate">
+            {quality} · {checklistDone}/{checklist.length} ready
           </div>
-          <div className="mt-0.5 truncate font-medium">{nextAction}</div>
-        </>
+          <div className="truncate font-medium text-foreground/85">{nextAction}</div>
+        </div>
       )}
     </button>
   );
@@ -1982,36 +1927,27 @@ function MonthGrid({
                         minute: "2-digit",
                       }).format(new Date(e.call.scheduled_for))
                     : "";
-                  // Item 6, shared with CallBlock (Day/Week/Agenda) via the
-                  // same ORIGINAL_STATUS_ACCENT lookup — a cancelled/
-                  // rescheduled booking never falls back to this chip's
-                  // normal solid-status fill, in Month view either.
-                  if (e.overallStatus === "cancelled" || e.overallStatus === "rescheduled") {
-                    const accent =
-                      ORIGINAL_STATUS_ACCENT[e.confirmation?.previous_status ?? "awaiting"];
-                    const label = e.overallStatus === "cancelled" ? "Canceled" : "Rescheduled";
-                    return (
-                      <button
-                        key={e.call.id}
-                        onClick={() => onSelect(e.call.id)}
-                        className={`block w-full cursor-pointer truncate rounded border px-1 py-0.5 text-left text-3xs bg-card ${accent.border} ${accent.text}`}
-                        title={`${label}: ${displayName(lead?.full_name ?? lead?.handle) || "Unknown"} · ${timeLabel}`}
-                      >
-                        <span className="line-through decoration-2">
-                          {timeLabel} {displayName(lead?.full_name ?? lead?.handle) || "Unknown"}
-                        </span>
-                      </button>
-                    );
-                  }
+                  const name = displayName(lead?.full_name ?? lead?.handle) || "Unknown";
+                  const ended =
+                    e.overallStatus === "cancelled" || e.overallStatus === "rescheduled";
+                  // Same card language as the Day/Week bookings: neutral,
+                  // a status dot, dashed and struck through once it's off.
                   return (
                     <button
                       key={e.call.id}
                       onClick={() => onSelect(e.call.id)}
-                      style={statusStyle(e.overallStatus)}
-                      className="status-surface block w-full cursor-pointer truncate rounded-md px-1.5 py-0.5 text-left text-3xs text-foreground"
-                      title={`${displayName(lead?.full_name ?? lead?.handle) || "Unknown"} · ${timeLabel}`}
+                      className={`flex w-full min-w-0 cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-left text-3xs ${
+                        ended
+                          ? "border-dashed border-muted-foreground/35 text-muted-foreground"
+                          : "border-border bg-card text-foreground hover:bg-muted/40"
+                      }`}
+                      title={`${name} · ${timeLabel} · ${STATUS_LABEL[e.overallStatus]}`}
                     >
-                      {timeLabel} {displayName(lead?.full_name ?? lead?.handle) || "Unknown"}
+                      <StatusDot status={e.overallStatus} className="h-1.5 w-1.5" />
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {timeLabel}
+                      </span>
+                      <span className={`truncate ${ended ? "line-through" : ""}`}>{name}</span>
                     </button>
                   );
                 })}
