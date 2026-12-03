@@ -33,7 +33,7 @@ describe("pre-call video: getOrCreateLink + resolvePreCallVideo real round trip"
 
   it("an unresolved (bogus) token returns found:false, not an error", async () => {
     const result = await resolvePreCallVideo(admin as never, "not-a-real-token");
-    expect(result).toEqual({ found: false, vsl: null });
+    expect(result).toEqual({ found: false, vsl: null, assets: [] });
   });
 
   it("resolving a real token marks the lead watched, logs a real lead_events row, and returns the org's post_booking VSL", async () => {

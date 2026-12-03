@@ -95,15 +95,15 @@ describe("computeDemand: real driver + mix computation from seeded signals", () 
     expect(result.counts.intakes).toBe(1);
     expect(result.counts.reels).toBe(6);
 
-    const faqDriver = result.drivers.find((d) => d.source === "FAQ clicks");
+    const faqDriver = result.drivers.find((d) => d.source === "FAQ");
     expect(faqDriver?.mechanism).toBe("credibility");
     expect(faqDriver?.weight).toBe(20); // (clicks + plays) * 2 = (8+2)*2
 
-    const setterDriver = result.drivers.find((d) => d.source === "Setting call");
+    const setterDriver = result.drivers.find((d) => d.source === "Setting Calls");
     expect(setterDriver?.mechanism).toBe("authoritative");
     expect(setterDriver?.weight).toBe(3);
 
-    const intakeDriver = result.drivers.find((d) => d.source === "Client intake");
+    const intakeDriver = result.drivers.find((d) => d.source === "Client Onboarding");
     expect(intakeDriver?.mechanism).toBe("relatability");
     expect(intakeDriver?.weight).toBe(5);
 
@@ -113,7 +113,7 @@ describe("computeDemand: real driver + mix computation from seeded signals", () 
     // percentile method (R-7) — so BOTH 60 and 90 classify "strong", not
     // just the obvious top one. Real end-to-end confirmation of the same
     // inclusive->=p75 boundary the pure unit suite already covers.
-    const reelDrivers = result.drivers.filter((d) => d.source === "Reel performance");
+    const reelDrivers = result.drivers.filter((d) => d.source === "Content Performance");
     expect(reelDrivers).toHaveLength(2);
     expect(reelDrivers.every((d) => d.mechanism === "educational")).toBe(true);
     expect(reelDrivers.every((d) => /strong vs\. its own baseline \(n=6\)/.test(d.detail))).toBe(true);

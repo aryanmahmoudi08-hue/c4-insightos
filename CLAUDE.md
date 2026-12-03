@@ -29,6 +29,10 @@ hand-maintained code.
 
 - `npm run test` — Vitest (unit). `npm run test:integration` runs the integration suite via
   `vitest.integration.config.ts`, which expects a throwaway database.
+- `npm run test:integration:local` — the same suite against a throwaway local Supabase in Docker
+  (own ports 5532x, built-in demo keys, no `.env.test` needed); it applies every migration fresh
+  each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
+  test project.
 
 There are 43 test files / ~459 unit tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses

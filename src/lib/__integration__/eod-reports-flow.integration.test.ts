@@ -109,16 +109,17 @@ describe("Inbound Dialer EOD flow — buildSetterActivityPayload, inbound_dialer
     const payload = buildSetterActivityPayload("inbound_dialer", ws.orgId, values);
     expect(payload.dials).toBe(60);
     expect(payload.connections).toBe(15);
-    // DM-setter-only fields stay unset (not zeroed) on a dialer row — "not
-    // applicable to this role", distinct from "asked, logged zero".
-    expect(payload.leads_contacted).toBeUndefined();
+    // DM-setter-only fields are null (not zeroed) on a dialer row — "not
+    // applicable to this role", distinct from "asked, logged zero". Sent as
+    // explicit nulls because the columns default to 0.
+    expect(payload.leads_contacted).toBeNull();
 
     const { error: insErr } = await ws.userClient.from("setter_activity").insert(payload);
     expect(insErr).toBeNull();
 
     const { data, error } = await ws.userClient
       .from("setter_activity")
-      .select("team_member_name, role, dials, connections, sets, closes")
+      .select("team_member_name, role, dials, connections, sets, closes, leads_contacted")
       .eq("org_id", ws.orgId)
       .eq("team_member_name", "Flow Test Dialer");
     expect(error).toBeNull();
@@ -129,6 +130,7 @@ describe("Inbound Dialer EOD flow — buildSetterActivityPayload, inbound_dialer
       connections: 15,
       sets: 3,
       closes: 1,
+      leads_contacted: null,
     });
   });
 });

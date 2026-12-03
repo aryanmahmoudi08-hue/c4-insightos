@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration:local": "bash scripts/test-integration-local.sh",
     "deploy": "npm run build && vercel deploy --prebuilt --prod",
     "deploy:cloudflare": "NITRO_PRESET=cloudflare-module npm run build && wrangler deploy"
   },
