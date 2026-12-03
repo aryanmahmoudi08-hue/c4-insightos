@@ -59,6 +59,16 @@ import {
 } from "@/lib/content-mechanisms";
 import { BentoGrid, BentoCell } from "@/components/bento-grid";
 
+type AggPreset = "today" | "3d" | "7d" | "30d" | "mtd" | "all" | "custom";
+const AGG_PRESETS: [AggPreset, string, string][] = [
+  ["today", "Today", "Today"],
+  ["3d", "3d", "Last 3 days"],
+  ["7d", "7d", "Last 7 days"],
+  ["30d", "30d", "Last 30 days"],
+  ["mtd", "MTD", "Month to date"],
+  ["all", "All", "All time"],
+  ["custom", "Custom", "Custom"],
+];
 export const Route = createFileRoute("/_authenticated/onboarding")({ component: Onboarding });
 
 const STOPWORDS = new Set([
@@ -496,7 +506,6 @@ function Onboarding() {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
   };
-  type AggPreset = "today" | "3d" | "7d" | "30d" | "mtd" | "all" | "custom";
   const [aggPreset, setAggPreset] = useState<AggPreset>("30d");
   const [aggFrom, setAggFrom] = useState<string>(daysAgo(29));
   const [aggTo, setAggTo] = useState<string>(today());
@@ -829,18 +838,21 @@ function Onboarding() {
 
           {/* Range picker — matches the main dashboard one */}
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex rounded-md border border-border bg-card overflow-hidden">
-              {(
-                [
-                  ["today", "Today"],
-                  ["3d", "3d"],
-                  ["7d", "7d"],
-                  ["30d", "30d"],
-                  ["mtd", "MTD"],
-                  ["all", "All"],
-                  ["custom", "Custom"],
-                ] as [AggPreset, string][]
-              ).map(([k, label]) => (
+            {/* Phones get one dropdown: seven buttons don't fit across. */}
+            <Select value={aggPreset} onValueChange={(v) => setPreset(v as AggPreset)}>
+              <SelectTrigger className="h-8 w-[8.5rem] text-xs sm:hidden" aria-label="Date range">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AGG_PRESETS.map(([k, , long]) => (
+                  <SelectItem key={k} value={k} className="text-xs">
+                    {long}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="hidden overflow-hidden rounded-md border border-border bg-card sm:flex">
+              {AGG_PRESETS.map(([k, label]) => (
                 <button
                   key={k}
                   onClick={() => setPreset(k)}
@@ -851,7 +863,7 @@ function Onboarding() {
               ))}
             </div>
             {aggPreset === "custom" && (
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="text-muted-foreground">From</span>
                 <Input
                   type="date"
@@ -874,7 +886,7 @@ function Onboarding() {
                 />
               </div>
             )}
-            <span className="text-2xs text-muted-foreground font-sans tabular-nums">
+            <span className="hidden text-2xs text-muted-foreground font-sans tabular-nums sm:inline">
               {activeRange.from} → {activeRange.to}
             </span>
           </div>

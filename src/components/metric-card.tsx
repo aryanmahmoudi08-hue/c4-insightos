@@ -272,7 +272,9 @@ export function MetricCard({
             // single shared component every KpiCard/KpiBand headline value
             // renders through, so fixing it here is the one place that
             // standardizes every KPI surface in the app.
-            "min-w-0 font-sans font-semibold",
+            // A container, so a long figure ($1,062,622) can size to the
+            // card's width instead of running past its edge on a tablet.
+            "@container min-w-0 font-sans font-semibold",
             // An unavailable state is prose, not a figure: drop the numeric
             // treatment (tabular-nums/tight tracking) and the hero scale.
             unavailable
@@ -288,7 +290,13 @@ export function MetricCard({
               a real workspace renders exactly what it rendered before. An
               unavailable state ("Not tracked") is prose rather than a
               figure and stays unedited. */}
-          {unavailable ? display : <DemoEditableValue label={label}>{display}</DemoEditableValue>}
+          {unavailable ? (
+            display
+          ) : (
+            <span className="block text-[clamp(1.125rem,14cqi,1.5rem)] sm:text-[clamp(1.125rem,14cqi,1.75rem)]">
+              <DemoEditableValue label={label}>{display}</DemoEditableValue>
+            </span>
+          )}
         </div>
         {comparison && (
           <div className="mt-1.5 flex items-center text-2xs leading-tight text-muted-foreground">

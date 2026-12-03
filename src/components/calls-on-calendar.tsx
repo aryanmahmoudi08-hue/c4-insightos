@@ -1772,7 +1772,7 @@ function CallBlock({
         )}
       </div>
       <div className="flex min-w-0 items-center gap-1 pl-3.5 text-muted-foreground">
-        <span className="shrink-0 tabular-nums">{timeLabel}</span>
+        <span className="min-w-0 truncate tabular-nums">{timeLabel}</span>
         {/* Wide: the status in words. Narrow: the dot already says it, so
             the name gets line one to itself and the sequence moves here;
             too narrow for both, it's in the tooltip and the call drawer. */}

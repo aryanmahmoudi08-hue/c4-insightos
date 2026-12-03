@@ -954,52 +954,37 @@ function TrafficAnalytics({
       : "Unavailable";
   return (
     <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-6">
-      <svg
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-40"
-        viewBox="0 0 1000 220"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M235 88 C315 88 325 88 390 88 M610 88 C690 44 715 44 780 44 M610 128 C690 168 715 168 780 168"
-          fill="none"
-          stroke="var(--border)"
-          strokeWidth="2"
-          strokeDasharray="5 8"
-        />
-      </svg>
-      <div className="relative grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_1fr] md:items-center">
+      {/* The attendee split is its own column on wide screens and stacks
+          below elsewhere. It used to be pinned beside Registrants outside
+          the layout, so the card didn't grow to hold it and cut it off. */}
+      <div className="relative grid grid-cols-1 gap-4 lg:grid-cols-[1fr_auto_1fr_minmax(0,1.5fr)] lg:items-center">
         <TrafficNode
           icon={<UserRound className="h-4 w-4" />}
           label="Visitors"
           value={number(visitors)}
         />
         <TrafficConnector label="Sign up rate" value={signup} />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-1 md:grid-cols-1">
-          <div className="relative">
+        <TrafficNode
+          icon={<ClipboardCheck className="h-4 w-4" />}
+          label="Registrants"
+          value={number(registrants)}
+        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <TrafficConnector label="Show up rate" value={showup} />
             <TrafficNode
-              icon={<ClipboardCheck className="h-4 w-4" />}
-              label="Registrants"
-              value={number(registrants)}
+              icon={<Radio className="h-4 w-4" />}
+              label="Live attendees"
+              value={number(liveAttendees)}
             />
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 md:absolute md:left-full md:top-0 md:ml-5 md:w-[22rem]">
-              <div>
-                <TrafficConnector label="Show up rate" value={showup} />
-                <TrafficNode
-                  icon={<Radio className="h-4 w-4" />}
-                  label="Live attendees"
-                  value={number(liveAttendees)}
-                />
-              </div>
-              <div>
-                <TrafficConnector label="Replay share" value={replayRate} />
-                <TrafficNode
-                  icon={<RefreshCw className="h-4 w-4" />}
-                  label="Replay attendees"
-                  value={number(replayAttendees)}
-                />
-              </div>
-            </div>
+          </div>
+          <div>
+            <TrafficConnector label="Replay share" value={replayRate} />
+            <TrafficNode
+              icon={<RefreshCw className="h-4 w-4" />}
+              label="Replay attendees"
+              value={number(replayAttendees)}
+            />
           </div>
         </div>
       </div>
@@ -1017,10 +1002,16 @@ function TrafficNode({ icon, label, value }: { icon: ReactNode; label: string; v
         {icon}
         {label}
       </div>
-      {/* font-sans + tabular-nums — the canonical numeric treatment. */}
-      <div className="mt-3 font-sans text-3xl font-bold tabular-nums tracking-tight text-foreground">
-        {value}
-      </div>
+      {/* font-sans + tabular-nums — the canonical numeric treatment. A
+          missing figure is prose, not a number, so it doesn't get the
+          number's size (and no longer runs past the box's edge). */}
+      {/\d/.test(value) ? (
+        <div className="mt-3 font-sans text-3xl font-bold tabular-nums tracking-tight text-foreground">
+          {value}
+        </div>
+      ) : (
+        <div className="mt-3 text-base font-medium leading-9 text-muted-foreground">{value}</div>
+      )}
     </div>
   );
 }

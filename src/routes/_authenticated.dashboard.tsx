@@ -2956,7 +2956,7 @@ function CashHero({
         </div>
       </div>
 
-      <div className="mt-4 min-h-[120px] sm:min-h-[180px] flex-1 px-2">
+      <div className="mt-4 min-h-[120px] flex-1 px-2">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={series} margin={{ top: 4, right: 12, left: 12, bottom: 0 }}>
             <defs>
