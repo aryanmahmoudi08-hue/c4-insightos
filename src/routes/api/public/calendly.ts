@@ -13,6 +13,7 @@ import {
 import { resolveBookingLead } from "@/lib/calendly-leads.server";
 import { syncLeadStageForBooking } from "@/lib/crm-board.server";
 import { announceCalendlyChange } from "@/lib/calendly-events.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 // calls.rescheduled_from_external_id is new and not in the generated Supabase
 // type snapshot yet — same cast the other new tables need.
@@ -59,7 +60,7 @@ async function fetchScheduledEvent(
 export const Route = createFileRoute("/api/public/calendly")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("calendly", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -230,7 +231,7 @@ export const Route = createFileRoute("/api/public/calendly")({
           });
         }
         return Response.json({ ok: true, mapped: true, action: change.kind });
-      },
+      }),
     },
   },
 });

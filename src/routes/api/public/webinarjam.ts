@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { timingSafeEqual } from "crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 /** WebinarJam's own "Custom Webhook" feature (Settings → Integrations →
  * Custom Webhook, per WebinarJam's support docs) offers exactly two auth
@@ -20,7 +21,7 @@ function verifySecret(authHeader: string | null, secret: string): boolean {
 export const Route = createFileRoute("/api/public/webinarjam")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("webinarjam", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -85,7 +86,7 @@ export const Route = createFileRoute("/api/public/webinarjam")({
         }
 
         return Response.json({ ok: true, captured: true });
-      },
+      }),
     },
   },
 });

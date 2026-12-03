@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { announcePayment } from "@/lib/payment-events.server";
 import { normalizePaymentToUsd } from "@/lib/fx.server";
 import { readWhopPayment } from "@/lib/whop-payment";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 /** Whop's Standard Webhooks-style scheme (docs.whop.com/developer/guides/
  * webhooks): HMAC-SHA256 of `${webhook-id}.${webhook-timestamp}.${rawBody}`,
@@ -50,7 +51,7 @@ const REFUND_DISPUTE_TYPES = new Set([
 export const Route = createFileRoute("/api/public/whop")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("whop", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -217,7 +218,7 @@ export const Route = createFileRoute("/api/public/whop")({
         await announcePayment(connection.org_id, inserted?.id);
 
         return Response.json({ ok: true, payment_id: inserted?.id, matched_client: !!clientId });
-      },
+      }),
     },
   },
 });

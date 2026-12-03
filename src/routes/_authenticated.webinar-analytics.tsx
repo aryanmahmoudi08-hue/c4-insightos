@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import {
@@ -963,7 +964,7 @@ function TrafficAnalytics({
           label="Visitors"
           value={number(visitors)}
         />
-        <TrafficConnector label="Sign up rate" value={signup} />
+        <TrafficConnector label="Sign up rate" value={signup} sideways />
         <TrafficNode
           icon={<ClipboardCheck className="h-4 w-4" />}
           label="Registrants"
@@ -1016,14 +1017,32 @@ function TrafficNode({ icon, label, value }: { icon: ReactNode; label: string; v
   );
 }
 
-function TrafficConnector({ label, value }: { label: string; value: string }) {
+/** The arrow between two steps of the flow: pointing down where the steps
+ *  stack, and — with `sideways` — pointing right on wide screens, where
+ *  that pair sits side by side. */
+function TrafficConnector({
+  label,
+  value,
+  sideways = false,
+}: {
+  label: string;
+  value: string;
+  sideways?: boolean;
+}) {
   return (
-    <div className="flex items-center gap-2 px-1 py-1 text-[10px] uppercase tracking-[0.12em] text-muted-foreground md:flex-col md:px-0">
-      <span className="h-px flex-1 bg-border md:h-6 md:w-px" />
+    <div
+      className={cn(
+        "flex flex-col items-center gap-1 py-1 text-[10px] uppercase tracking-[0.12em] text-muted-foreground",
+        sideways && "lg:flex-row lg:gap-2 lg:py-0",
+      )}
+    >
+      <span className={cn("h-4 w-px bg-border", sideways && "lg:h-px lg:w-6")} />
       <span className="whitespace-nowrap text-spectrum-cold">
         {label} · {value}
       </span>
-      <ChevronRight className="h-3 w-3 text-muted-foreground md:rotate-90" />
+      <ChevronRight
+        className={cn("h-3 w-3 rotate-90 text-muted-foreground", sideways && "lg:rotate-0")}
+      />
     </div>
   );
 }

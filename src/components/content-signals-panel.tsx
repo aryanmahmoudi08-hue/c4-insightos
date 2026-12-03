@@ -29,6 +29,7 @@ import type {
   BottleneckReadResult,
 } from "@/lib/content-taxonomy";
 import { MetricDetailPanel, type DetailColumn } from "@/components/metric-detail-panel";
+import { FeatureOff, useFeatureReady } from "@/hooks/use-server-features";
 import type { Derivation } from "@/lib/funnel-derivation";
 
 /**
@@ -743,6 +744,7 @@ function AIBottleneckReadCard({
   analyzing: boolean;
   rangeLabel: string;
 }) {
+  const aiReady = useFeatureReady("ai");
   return (
     <div className="hover-lift relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-sm md:p-5">
       <div className="glass-highlight pointer-events-none absolute inset-0 rounded-2xl" />
@@ -750,20 +752,24 @@ function AIBottleneckReadCard({
         <div className="flex items-center gap-1.5 text-3xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           <Sparkles className="h-3.5 w-3.5 text-spectrum-mid" /> AI bottleneck read · {rangeLabel}
         </div>
-        <button
-          type="button"
-          disabled={analyzing}
-          onClick={onAnalyze}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted/40 disabled:opacity-60"
-        >
-          {analyzing ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading…
-            </>
-          ) : (
-            "Analyze the system"
-          )}
-        </button>
+        {!aiReady ? (
+          <FeatureOff feature="ai" />
+        ) : (
+          <button
+            type="button"
+            disabled={analyzing}
+            onClick={onAnalyze}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted/40 disabled:opacity-60"
+          >
+            {analyzing ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading…
+              </>
+            ) : (
+              "Analyze the system"
+            )}
+          </button>
+        )}
       </div>
 
       {!bottleneckRead ? (
@@ -774,7 +780,7 @@ function AIBottleneckReadCard({
         </p>
       ) : bottleneckRead.status === "not_configured" ? (
         <p className="mt-3 text-xs text-muted-foreground">
-          AI is not configured for this workspace — add LOVABLE_API_KEY to enable this.
+          AI isn't set up yet, so there's no read to show.
         </p>
       ) : bottleneckRead.status === "error" ? (
         <div className="mt-3 rounded-md border border-destructive/45 bg-destructive/5 p-3 text-xs text-destructive">

@@ -3,6 +3,7 @@ import { createVerify, constants } from "crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { announcePayment } from "@/lib/payment-events.server";
 import { normalizePaymentToUsd } from "@/lib/fx.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 /** Wise signs webhooks with RSA-SHA256 (PKCS1 padding) against a KEY PAIR —
  * not a shared HMAC secret like every other processor here. Verification is
@@ -35,7 +36,7 @@ function verifyWiseSignature(
 export const Route = createFileRoute("/api/public/wise")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("wise", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -151,7 +152,7 @@ export const Route = createFileRoute("/api/public/wise")({
         await announcePayment(connection.org_id, inserted?.id);
 
         return Response.json({ ok: true, payment_id: inserted?.id, matched_client: false });
-      },
+      }),
     },
   },
 });

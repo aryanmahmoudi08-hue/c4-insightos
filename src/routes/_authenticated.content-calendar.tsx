@@ -395,7 +395,9 @@ function ContentCalendar() {
               posted={monthPieces.filter((p) => p.pipeline_status === "posted").length}
             />
           </BentoCell>
-          <BentoCell span="tall">
+          {/* One number: a single row is plenty on a phone, where "tall"
+              would stretch it to two rows of empty card. */}
+          <BentoCell span="tall" className="row-span-1 md:row-span-2">
             <div className="flex h-full flex-col gap-4 rounded-2xl border border-border bg-card p-4">
               <div className="flex items-center gap-2">
                 <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-muted/60 text-foreground">

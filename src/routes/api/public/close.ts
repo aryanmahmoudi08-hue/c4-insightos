@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHmac, timingSafeEqual } from "crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 /** Close signs webhooks with an HMAC whose key is the hex `signature_key`
  * returned when the subscription is created — hex-DECODED to bytes first, per
@@ -57,7 +58,7 @@ function firstPhone(lead: CloseLead): string | null {
 export const Route = createFileRoute("/api/public/close")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("close", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -159,7 +160,7 @@ export const Route = createFileRoute("/api/public/close")({
         }
 
         return Response.json({ ok: true, mapped: true, close_lead_id: closeId });
-      },
+      }),
     },
   },
 });

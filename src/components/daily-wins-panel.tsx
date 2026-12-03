@@ -5,6 +5,7 @@ import { useMemo, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
 import { analyzeDailyWinsFn, submitDailyWinFn } from "@/lib/daily-wins.functions";
+import { FeatureOff, useFeatureReady } from "@/hooks/use-server-features";
 import {
   getWorkspaceSettingsFn,
   DEFAULT_WORKSPACE_SETTINGS,
@@ -166,6 +167,7 @@ export function DailyWinsPanel({
   }, [rows]);
 
   const analyze = useServerFn(analyzeDailyWinsFn);
+  const aiReady = useFeatureReady("ai");
   const m = useMutation({
     mutationFn: async () => {
       if (devBypass) return withMockDelay(mockDailyWinsInsight());
@@ -342,22 +344,26 @@ export function DailyWinsPanel({
           <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Sparkles className="h-3.5 w-3.5" /> AI coach read · last {days}d
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-2xs"
-            disabled={m.isPending}
-            onClick={() => m.mutate()}
-          >
-            {m.isPending ? (
-              <>
-                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                Reading…
-              </>
-            ) : (
-              "Analyze wins"
-            )}
-          </Button>
+          {aiReady ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-2xs"
+              disabled={m.isPending}
+              onClick={() => m.mutate()}
+            >
+              {m.isPending ? (
+                <>
+                  <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                  Reading…
+                </>
+              ) : (
+                "Analyze wins"
+              )}
+            </Button>
+          ) : (
+            <FeatureOff feature="ai" />
+          )}
         </div>
         {insight ? (
           <div className="text-xs leading-relaxed whitespace-pre-wrap">{insight}</div>

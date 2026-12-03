@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { Loader2, Check, Copy, RefreshCw, Unplug, ChevronDown } from "lucide-react";
+import { Loader2, Check, Copy, RefreshCw, Unplug, ChevronDown, TriangleAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   connectWorkspaceConnector,
@@ -21,6 +21,8 @@ import { getOrCreateIngestToken, rotateIngestToken } from "@/lib/ingest.function
 import { startMetaOAuth } from "@/lib/meta-oauth.functions";
 import { syncMetaSpendNow } from "@/lib/meta-ads.functions";
 import { useAuth } from "@/hooks/use-auth";
+import { webhookHealthLine, type WebhookHealthRow } from "@/lib/webhook-health";
+import { useFeatureReady } from "@/hooks/use-server-features";
 
 type ConnectorRow = {
   connector_id: string;
@@ -45,6 +47,64 @@ export function useConnections(orgId?: string) {
       return (data ?? []) as ConnectorRow[];
     },
   });
+}
+
+/** Connectors that receive webhooks from the provider (the rest only send). */
+const INBOUND_CONNECTORS = new Set([
+  "whop",
+  "fanbasis",
+  "wise",
+  "stripe",
+  "paypal",
+  "typeform",
+  "webinarjam",
+  "calendly",
+  "close",
+]);
+
+/** When each connection last accepted something, and its latest refusal.
+ *  Owners and admins only; anyone else just doesn't see the line. */
+function useWebhookHealth(orgId: string | undefined, isAdmin: boolean) {
+  return useQuery({
+    queryKey: ["webhook-health", orgId],
+    enabled: !!orgId && isAdmin,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc(
+        "webhook_health" as never,
+        { _org_id: orgId } as never,
+      );
+      if (error) throw new Error(error.message);
+      return (data ?? []) as unknown as WebhookHealthRow[];
+    },
+  });
+}
+
+function WebhookHealth({ row, name }: { row: WebhookHealthRow | undefined; name: string }) {
+  const line = webhookHealthLine(row, name);
+  return (
+    <div className="mt-1 space-y-0.5 text-2xs">
+      <p
+        className={cn(
+          "flex items-start gap-1.5",
+          line.tone === "warn" ? "text-[color:var(--color-warning)]" : "text-muted-foreground",
+        )}
+      >
+        {line.tone === "warn" ? (
+          <TriangleAlert className="mt-px h-3 w-3 shrink-0" />
+        ) : (
+          <span
+            className={cn(
+              "mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full",
+              line.tone === "ok" ? "bg-[color:var(--success-vivid)]" : "bg-muted-foreground/50",
+            )}
+          />
+        )}
+        <span>{line.text}</span>
+      </p>
+      {line.hint && <p className="pl-[18px] text-muted-foreground">{line.hint}</p>}
+    </div>
+  );
 }
 
 function StateBadge({ state }: { state?: string }) {
@@ -443,11 +503,14 @@ export function ConnectorCard({
   row,
   isAdmin,
   orgId,
+  health,
 }: {
   connectorId: keyof typeof CONNECTOR_FIELDS;
   row: ConnectorRow | undefined;
   isAdmin: boolean;
   orgId?: string;
+  /** Present only for an inbound connector, for owners/admins. */
+  health?: { row: WebhookHealthRow | undefined };
 }) {
   const qc = useQueryClient();
   const connectFn = useServerFn(connectWorkspaceConnector);
@@ -513,6 +576,9 @@ export function ConnectorCard({
             <StateBadge state={row?.state} />
           </div>
           <p className="mt-0.5 text-2xs text-muted-foreground">{copy.blurb}</p>
+          {health && (connected || health.row?.last_rejected_at) && (
+            <WebhookHealth row={health.row} name={copy.name} />
+          )}
         </div>
         <ChevronDown
           className={cn(
@@ -729,6 +795,7 @@ export function MetaConnectorCard({
   const { devBypass } = useAuth();
   const startFn = useServerFn(startMetaOAuth);
   const syncFn = useServerFn(syncMetaSpendNow);
+  const metaReady = useFeatureReady("metaAds");
   const [open, setOpen] = useState(!(row?.state === "connected"));
   const connected = row?.state === "connected";
 
@@ -776,6 +843,12 @@ export function MetaConnectorCard({
             Campaign-level ad spend. Unlocks Ad Spend, ROAS, CPC, CPL and CPA on Webinar Analytics
             and Main Hub, which have no spend source today.
           </p>
+          {!metaReady && (
+            <p className="mt-1 text-2xs text-[color:var(--color-warning)]">
+              Not set up on this deployment yet: the Meta app keys (step 1) are missing, so Connect
+              can't work until they're added.
+            </p>
+          )}
         </div>
         <ChevronDown
           className={cn(
@@ -813,7 +886,7 @@ export function MetaConnectorCard({
                 size="sm"
                 variant={connected ? "outline" : "default"}
                 className="gap-1.5"
-                disabled={start.isPending || devBypass}
+                disabled={start.isPending || devBypass || !metaReady}
                 onClick={() => start.mutate()}
               >
                 {start.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -861,6 +934,10 @@ export function MetaConnectorCard({
 export function ConnectionsPanel({ orgId, isAdmin }: { orgId?: string; isAdmin: boolean }) {
   const { data: rows, isLoading } = useConnections(orgId);
   const byId = new Map((rows ?? []).map((r) => [r.connector_id, r]));
+  const { data: healthRows, isSuccess: healthLoaded } = useWebhookHealth(orgId, isAdmin);
+  const healthById = new Map((healthRows ?? []).map((h) => [h.connector_id, h]));
+  const healthFor = (id: string) =>
+    healthLoaded && INBOUND_CONNECTORS.has(id) ? { row: healthById.get(id) } : undefined;
 
   return (
     <div className="space-y-3">
@@ -878,66 +955,77 @@ export function ConnectionsPanel({ orgId, isAdmin }: { orgId?: string; isAdmin: 
             row={byId.get("whop")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("whop")}
           />
           <ConnectorCard
             connectorId="fanbasis"
             row={byId.get("fanbasis")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("fanbasis")}
           />
           <ConnectorCard
             connectorId="wise"
             row={byId.get("wise")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("wise")}
           />
           <ConnectorCard
             connectorId="stripe"
             row={byId.get("stripe")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("stripe")}
           />
           <ConnectorCard
             connectorId="paypal"
             row={byId.get("paypal")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("paypal")}
           />
           <ConnectorCard
             connectorId="typeform"
             row={byId.get("typeform")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("typeform")}
           />
           <ConnectorCard
             connectorId="zapier"
             row={byId.get("zapier")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("zapier")}
           />
           <ConnectorCard
             connectorId="discord"
             row={byId.get("discord")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("discord")}
           />
           <ConnectorCard
             connectorId="webinarjam"
             row={byId.get("webinarjam")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("webinarjam")}
           />
           <ConnectorCard
             connectorId="calendly"
             row={byId.get("calendly")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("calendly")}
           />
           <ConnectorCard
             connectorId="close"
             row={byId.get("close")}
             isAdmin={isAdmin}
             orgId={orgId}
+            health={healthFor("close")}
           />
           <MetaConnectorCard row={byId.get("meta")} isAdmin={isAdmin} />
           <IngestEndpointCard orgId={orgId} isAdmin={isAdmin} />

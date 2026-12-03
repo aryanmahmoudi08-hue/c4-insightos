@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- legacy VSL and Supabase payloads are dynamic until generated types are expanded */
+import { FeatureOff, useFeatureReady } from "@/hooks/use-server-features";
 import { createFileRoute, useSearch, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -627,6 +628,7 @@ function VslCard({ vsl, range }: { vsl: any; range: { from: string; to: string }
   const qc = useQueryClient();
   const loadSnaps = useServerFn(listSnapshots);
   const analyze = useServerFn(analyzeVsl);
+  const aiReady = useFeatureReady("ai");
   const del = useServerFn(deleteVsl);
   const { devBypass } = useAuth();
   const { demoMode } = useDemoMode();
@@ -690,20 +692,24 @@ function VslCard({ vsl, range }: { vsl: any; range: { from: string; to: string }
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onAnalyze}
-            disabled={analyzing}
-            className="gap-1.5"
-          >
-            {analyzing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Wand2 className="h-3.5 w-3.5" />
-            )}{" "}
-            AI Analyze
-          </Button>
+          {aiReady ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onAnalyze}
+              disabled={analyzing}
+              className="gap-1.5"
+            >
+              {analyzing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Wand2 className="h-3.5 w-3.5" />
+              )}{" "}
+              AI Analyze
+            </Button>
+          ) : (
+            <FeatureOff feature="ai" />
+          )}
           <ImportDialog vslId={vsl.id} />
           <Button
             variant="ghost"
@@ -1014,6 +1020,7 @@ function ScriptTranscriptEditor({ vsl }: { vsl: any }) {
   const qc = useQueryClient();
   const upsert = useServerFn(upsertVsl);
   const trans = useServerFn(transcribeAudio);
+  const aiReady = useFeatureReady("ai");
   const { devBypass } = useAuth();
   const { demoMode } = useDemoMode();
   const demo = devBypass || demoMode;
@@ -1103,24 +1110,28 @@ function ScriptTranscriptEditor({ vsl }: { vsl: any }) {
               timestamp. Match drop-off moments to what's being said.
             </div>
             <div className="flex items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1 text-xs cursor-pointer hover:bg-muted">
-                {uploading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Mic className="h-3.5 w-3.5" />
-                )}
-                Auto-transcribe
-                <input
-                  type="file"
-                  accept="audio/*,video/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) onFile(f);
-                    e.currentTarget.value = "";
-                  }}
-                />
-              </label>
+              {aiReady ? (
+                <label className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1 text-xs cursor-pointer hover:bg-muted">
+                  {uploading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Mic className="h-3.5 w-3.5" />
+                  )}
+                  Auto-transcribe
+                  <input
+                    type="file"
+                    accept="audio/*,video/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) onFile(f);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+              ) : (
+                <FeatureOff feature="ai" />
+              )}
               <Button
                 size="sm"
                 className="gap-1.5"

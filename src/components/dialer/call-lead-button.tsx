@@ -1,6 +1,7 @@
 import { Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDialer } from "./dialer-provider";
+import { useFeatureReady } from "@/hooks/use-server-features";
 
 /** Calls a lead from the browser through Twilio. */
 export function CallLeadButton({
@@ -14,17 +15,20 @@ export function CallLeadButton({
 }) {
   const { call, callLead } = useDialer();
   const busy = !!call && call.phase !== "ended";
+  const ready = useFeatureReady("calling");
   return (
     <Button
       size={size}
       variant="outline"
-      disabled={!phone || busy}
+      disabled={!ready || !phone || busy}
       title={
-        !phone
-          ? "This lead has no phone number"
-          : busy
-            ? "You're on a call"
-            : "Call from your browser"
+        !ready
+          ? "Calling isn't set up yet — an admin sets it up on Integrations"
+          : !phone
+            ? "This lead has no phone number"
+            : busy
+              ? "You're on a call"
+              : "Call from your browser"
       }
       onClick={() => callLead(leadId)}
     >

@@ -1,4 +1,5 @@
 import { isDiamondLead } from "@/lib/lead-quality";
+import { FeatureOff, useFeatureReady } from "@/hooks/use-server-features";
 import { CATEGORY_COLORS } from "@/lib/spectrum";
 import { LEAD_ROW_SELECT, LeadDetail, toLeadRow, type LeadRow } from "@/components/lead-detail";
 import { createFileRoute } from "@tanstack/react-router";
@@ -1668,6 +1669,7 @@ function LeadsPipelineDonut({
 
 function LeadInsightsPanel({ orgId }: { orgId?: string }) {
   const run = useServerFn(analyzeLeads);
+  const aiReady = useFeatureReady("ai");
   const { devBypass } = useAuth();
   const [data, setData] = useState<{
     bottlenecks: Insight[];
@@ -1733,17 +1735,21 @@ function LeadInsightsPanel({ orgId }: { orgId?: string }) {
             <option value="30d">Last 30 days</option>
             <option value="all">All time</option>
           </select>
-          <Button size="sm" onClick={generate} disabled={loading || !orgId}>
-            {loading ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> Analyzing…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3.5 w-3.5 mr-1.5" /> Generate
-              </>
-            )}
-          </Button>
+          {aiReady ? (
+            <Button size="sm" onClick={generate} disabled={loading || !orgId}>
+              {loading ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> Analyzing…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5" /> Generate
+                </>
+              )}
+            </Button>
+          ) : (
+            <FeatureOff feature="ai" />
+          )}
         </div>
       </div>
       {!data && !loading && (

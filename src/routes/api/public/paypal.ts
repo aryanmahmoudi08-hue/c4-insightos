@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { announcePayment } from "@/lib/payment-events.server";
 import { normalizePaymentToUsd } from "@/lib/fx.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 /** PayPal doesn't sign webhooks with a shared secret you can check locally —
  * it requires calling PayPal's own verify-webhook-signature API with the
@@ -65,7 +66,7 @@ const HANDLED_TYPES = new Set(["PAYMENT.CAPTURE.COMPLETED", "PAYMENT.CAPTURE.DEN
 export const Route = createFileRoute("/api/public/paypal")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("paypal", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -234,7 +235,7 @@ export const Route = createFileRoute("/api/public/paypal")({
         await announcePayment(connection.org_id, inserted?.id);
 
         return Response.json({ ok: true, payment_id: inserted?.id, matched_client: !!clientId });
-      },
+      }),
     },
   },
 });

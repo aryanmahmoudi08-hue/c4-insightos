@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { FeatureOff, useFeatureReady } from "@/hooks/use-server-features";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -588,6 +589,7 @@ export function MenteeRenewalPanel({
   const [query, setQuery] = useState(initialQuery ?? "");
   const [healthFilter, setHealthFilter] = useState<HealthStatus | "all">("all");
   const generatePreClose = useServerFn(generatePreCloseFn);
+  const aiReady = useFeatureReady("ai");
   const notifyStageChanged = useServerFn(notifyClientStageChangedFn);
 
   const { data: clients, isLoading: clientsLoading } = useQuery({
@@ -1984,18 +1986,22 @@ export function MenteeRenewalPanel({
                   ) : (
                     <p className="text-xs text-muted-foreground italic">No summary yet.</p>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={preClose.isPending}
-                    onClick={() => preClose.mutate(editing.id)}
-                  >
-                    {preClose.isPending
-                      ? "Generating…"
-                      : editing.pre_close_summary
-                        ? "Regenerate from DMs + calls"
-                        : "Generate from DMs + calls"}
-                  </Button>
+                  {aiReady ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={preClose.isPending}
+                      onClick={() => preClose.mutate(editing.id)}
+                    >
+                      {preClose.isPending
+                        ? "Generating…"
+                        : editing.pre_close_summary
+                          ? "Regenerate from DMs + calls"
+                          : "Generate from DMs + calls"}
+                    </Button>
+                  ) : (
+                    <FeatureOff feature="ai" />
+                  )}
                 </div>
               </>
             )}

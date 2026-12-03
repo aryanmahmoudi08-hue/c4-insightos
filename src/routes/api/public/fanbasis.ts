@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { announcePayment } from "@/lib/payment-events.server";
 import { normalizePaymentToUsd } from "@/lib/fx.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 /** Fanbasis (rebranded externally as "Commas" — same processor, same API):
  * HMAC-SHA256 of the raw request body, hex-encoded, sent in the
@@ -22,7 +23,7 @@ const HANDLED_TYPES = new Set(["payment.succeeded", "payment.failed"]);
 export const Route = createFileRoute("/api/public/fanbasis")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("fanbasis", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -169,7 +170,7 @@ export const Route = createFileRoute("/api/public/fanbasis")({
         await announcePayment(connection.org_id, inserted?.id);
 
         return Response.json({ ok: true, payment_id: inserted?.id, matched_client: !!clientId });
-      },
+      }),
     },
   },
 });

@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-C4 InsightOS — a business-operations platform ("if cash moves, content performs, or a lead
-breathes — it gets tracked") for a high-ticket coaching / info-product business. It was seeded
-from a single large Lovable prompt (preserved verbatim in `README.md`) but has since evolved
-well past that spec. **`README.md` describes the original ask, not the current product** — for
-what's actually shipped vs. planned, read `.lovable/plan.md` (a wave-by-wave gameplan) and the
-module list in `src/lib/permissions.ts` / `src/components/app-sidebar.tsx`, which reflect real
-state.
+Ascend OS (formerly C4 InsightOS; the repo keeps the old name) — Ascend Capital's
+business-operations platform ("if cash moves, content performs, or a lead breathes — it gets
+tracked") for high-ticket coaching / info-product businesses, one workspace per client. It was
+seeded from a single large Lovable prompt, now preserved verbatim in
+`docs/original-lovable-prompt.md`; **`README.md` describes the current product.** The module
+list in `src/lib/permissions.ts` / `src/components/app-sidebar.tsx` is the source of truth for
+what pages exist.
 
 This app is built and iterated on primarily through [Lovable](https://lovable.dev); changes made
 there sync straight into this repo. Several files carry a `// This file is automatically
@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 43 test files / ~459 unit tests. Business logic in `src/lib/*.ts` is generally
+There are 90 unit test files / ~960 unit tests, and 16 integration files / ~110 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -122,6 +122,24 @@ files or calling `supabaseAdmin` from a route component.
   also carries `owner` and `va`. When adding a new
   module/page, add a matching entry here so it's governable by the permissions system.
 
+### Cards, features and webhooks
+
+- **Every card is real or says "Not tracked".** A card whose source isn't connected shows "Not
+  tracked" with a Connect link to `/integrations`; never invent, estimate or pad a number.
+- **Features that need server keys** (AI, calling, texting, Meta Ads) check
+  `useFeatureReady(feature)` (`src/hooks/use-server-features.tsx`, backed by
+  `serverFeatures()` in `src/lib/server-features.server.ts`, which returns yes/no only). When it's
+  false, render `<FeatureOff feature=... />` in place of the button instead of letting a click
+  fail. Add new key-dependent features there.
+- **Inbound webhook routes** (`src/routes/api/public/*`) that take `?connection_id=` wrap their
+  `POST` in `withRejectionLog(connectorId, ...)` (`src/lib/webhook-rejections.server.ts`). Every
+  refusal (4xx/5xx or crash) is counted per connection + reason in `webhook_rejections`, and the
+  Integrations page shows it via the `webhook_health(org)` RPC. The host keeps no request logs,
+  so without this a broken webhook looks like a quiet one. Never store request bodies there.
+- **Storage**: workspace files go under `<org_id>/...` in their bucket; policies use
+  `public.storage_object_org(name)` with `is_org_member` / `has_org_role`. Follow
+  `20261204140000_org_scoped_file_stores.sql` for a new bucket.
+
 ### Data layer
 
 Postgres via Supabase; migrations in `supabase/migrations/` (chronological, RLS-first — new
@@ -177,6 +195,9 @@ middleware — both need to stay registered for auth and error handling to work 
 ### Env vars
 
 Server: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
-`SUPABASE_PROJECT_ID`, `LOVABLE_API_KEY`, and `META_APP_ID`/`META_APP_SECRET` for the Meta Ads
-OAuth connector (server-only — the app secret must never reach the client bundle). Client bundle needs the `VITE_`-prefixed duplicates
+`SUPABASE_PROJECT_ID`, `LOVABLE_API_KEY` (AI), `META_APP_ID`/`META_APP_SECRET` (Meta Ads OAuth),
+`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (Google sign-in/calendar), the `TWILIO_*` and
+`SENDBLUE_*` keys listed in `src/lib/comms/comms-config.server.ts` (calling/texting), and
+`APP_URL`. All server-only — secrets must never reach the client bundle. The README's
+"Connecting sources" table maps each key to what it unlocks. Client bundle needs the `VITE_`-prefixed duplicates
 (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`).

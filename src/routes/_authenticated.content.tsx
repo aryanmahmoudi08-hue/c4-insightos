@@ -55,6 +55,7 @@ import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { analyzeContent } from "@/lib/analyze-content.functions";
 import { coachContentFn } from "@/lib/coach-content.functions";
+import { FeatureOff, useFeatureReady } from "@/hooks/use-server-features";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from "recharts";
 import {
   mockContentPieces,
@@ -1544,6 +1545,7 @@ function ContentForm({
   const [answers, setAnswers] = useState<Record<string, string>>(prefill?.variationAnswers ?? {});
   const analyze = useServerFn(analyzeContent);
   const { devBypass } = useAuth();
+  const aiReady = useFeatureReady("ai");
   const [analyzing, setAnalyzing] = useState(false);
 
   const questions: VariationQuestion[] = questionsFor(variation);
@@ -1559,7 +1561,7 @@ function ContentForm({
         ? await withMockDelay(mockContentClassification())
         : await analyze({ data: { transcript, hook, title } });
       if (!r) {
-        toast.error("AI not configured — add LOVABLE_API_KEY to enable this.");
+        toast.error("AI isn't set up yet");
         return;
       }
       setHook(r.hook);
@@ -1605,17 +1607,21 @@ function ContentForm({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label>Full transcript</Label>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            onClick={runAnalyze}
-            disabled={analyzing}
-          >
-            <Sparkles className="h-3 w-3" />
-            {analyzing ? "Analyzing…" : "AI: detect hook + angle"}
-          </Button>
+          {aiReady ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={runAnalyze}
+              disabled={analyzing}
+            >
+              <Sparkles className="h-3 w-3" />
+              {analyzing ? "Analyzing…" : "AI: detect hook + angle"}
+            </Button>
+          ) : (
+            <FeatureOff feature="ai" />
+          )}
         </div>
         <Textarea
           name="transcript"
@@ -2161,6 +2167,7 @@ function OverviewPanel({
   const coach = useServerFn(coachContentFn);
   const money = useMoney();
   const { devBypass } = useAuth();
+  const aiReady = useFeatureReady("ai");
   const m = (piece?.content_metrics ?? [])[0];
   const {
     data: coaching,
@@ -2171,7 +2178,7 @@ function OverviewPanel({
     isFetching,
   } = useQuery({
     queryKey: ["coach", piece?.id, devBypass, outcome?.closes, outcome?.cashCents],
-    enabled: !!piece,
+    enabled: !!piece && aiReady,
     staleTime: 1000 * 60 * 60,
     queryFn: async () => {
       if (devBypass) return withMockDelay(mockContentCoaching());
@@ -2316,17 +2323,21 @@ function OverviewPanel({
               <Sparkles className="h-3.5 w-3.5 text-accent" />
               AI coach review
             </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 text-xs"
-              onClick={() => refetch()}
-              disabled={isFetching}
-            >
-              {isFetching ? "Thinking…" : "Re-analyze"}
-            </Button>
+            {aiReady && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs"
+                onClick={() => refetch()}
+                disabled={isFetching}
+              >
+                {isFetching ? "Thinking…" : "Re-analyze"}
+              </Button>
+            )}
           </div>
-          {isLoading || isFetching ? (
+          {!aiReady ? (
+            <FeatureOff feature="ai" />
+          ) : isLoading || isFetching ? (
             <div className="text-xs text-muted-foreground">Analyzing transcript and metrics…</div>
           ) : coaching ? (
             <div className="space-y-3 text-sm animate-in fade-in-0 slide-in-from-top-1 duration-300">
@@ -2367,9 +2378,7 @@ function OverviewPanel({
               {error instanceof Error ? error.message : "AI coaching failed — try again."}
             </div>
           ) : coaching === null ? (
-            <div className="text-xs text-muted-foreground">
-              AI coaching is not configured for this workspace (missing API key).
-            </div>
+            <div className="text-xs text-muted-foreground">AI isn't set up yet.</div>
           ) : (
             <div className="text-xs text-muted-foreground">No review yet.</div>
           )}

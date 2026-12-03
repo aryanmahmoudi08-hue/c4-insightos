@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { FeatureOff, useFeatureReady } from "@/hooks/use-server-features";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
@@ -532,6 +533,7 @@ function Onboarding() {
   const activeRange = computeRange(aggPreset);
   const analyzeFn = useServerFn(analyzeIntake);
   const aggregateFn = useServerFn(analyzeIntakesAggregate);
+  const aiReady = useFeatureReady("ai");
   const analyzeMut = useMutation({
     mutationFn: (id: string) =>
       demo ? withMockDelay(mockIntakeInsights()) : analyzeFn({ data: { responseId: id } }),
@@ -822,18 +824,22 @@ function Onboarding() {
                 your mentee base.
               </div>
             </div>
-            <Button
-              size="sm"
-              disabled={aggregateMut.isPending}
-              onClick={() => aggregateMut.mutate()}
-            >
-              {aggregateMut.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Wand2 className="h-3.5 w-3.5" />
-              )}
-              {aggInsights ? "Re-analyze" : `Analyze (${activeRange.label})`}
-            </Button>
+            {aiReady ? (
+              <Button
+                size="sm"
+                disabled={aggregateMut.isPending}
+                onClick={() => aggregateMut.mutate()}
+              >
+                {aggregateMut.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="h-3.5 w-3.5" />
+                )}
+                {aggInsights ? "Re-analyze" : `Analyze (${activeRange.label})`}
+              </Button>
+            ) : (
+              <FeatureOff feature="ai" />
+            )}
           </div>
 
           {/* Range picker — matches the main dashboard one */}
@@ -1050,19 +1056,23 @@ function Onboarding() {
                               <Sparkles className="h-3.5 w-3.5 text-accent" /> AI insights from this
                               intake
                             </div>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={analyzeMut.isPending}
-                              onClick={() => analyzeMut.mutate(r.id)}
-                            >
-                              {analyzeMut.isPending && analyzeMut.variables === r.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Wand2 className="h-3.5 w-3.5" />
-                              )}
-                              {insightsByResp[r.id] ? "Re-analyze" : "Analyze"}
-                            </Button>
+                            {aiReady ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={analyzeMut.isPending}
+                                onClick={() => analyzeMut.mutate(r.id)}
+                              >
+                                {analyzeMut.isPending && analyzeMut.variables === r.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Wand2 className="h-3.5 w-3.5" />
+                                )}
+                                {insightsByResp[r.id] ? "Re-analyze" : "Analyze"}
+                              </Button>
+                            ) : (
+                              <FeatureOff feature="ai" />
+                            )}
                           </div>
                           {insightsByResp[r.id] ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

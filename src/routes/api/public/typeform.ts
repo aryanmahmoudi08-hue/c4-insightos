@@ -6,6 +6,7 @@ import { classifyLead, type ClassificationRule } from "@/lib/lead-classification
 import { hiddenAttribution, indexTypeformAnswers, resolveSlot } from "@/lib/typeform-answers";
 import { contentIdForTag } from "@/lib/attribution.server";
 import { syncPartialStage, upsertApplicationLead } from "@/lib/typeform-ingest.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 function verifyTypeformSignature(body: string, secret: string, signature: string | null) {
   if (!signature || !signature.startsWith("sha256=")) return false;
@@ -18,7 +19,7 @@ function verifyTypeformSignature(body: string, secret: string, signature: string
 export const Route = createFileRoute("/api/public/typeform")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("typeform", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -336,7 +337,7 @@ export const Route = createFileRoute("/api/public/typeform")({
         });
 
         return Response.json({ ok: true, lead_id: leadId, intake_id: intakeId });
-      },
+      }),
     },
   },
 });

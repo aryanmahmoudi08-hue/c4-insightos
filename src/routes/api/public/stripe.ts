@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { announcePayment } from "@/lib/payment-events.server";
 import { normalizePaymentToUsd } from "@/lib/fx.server";
+import { withRejectionLog } from "@/lib/webhook-rejections.server";
 
 /** Stripe's own signature scheme (https://stripe.com/docs/webhooks#verify-manually) —
  * no Stripe SDK dependency, matching this app's existing pattern of verifying
@@ -44,7 +45,7 @@ const HANDLED_TYPES = new Set(["charge.succeeded", "charge.failed"]);
 export const Route = createFileRoute("/api/public/stripe")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      POST: withRejectionLog("stripe", async ({ request }) => {
         const url = new URL(request.url);
         const connectionId = url.searchParams.get("connection_id");
         if (!connectionId)
@@ -196,7 +197,7 @@ export const Route = createFileRoute("/api/public/stripe")({
         await announcePayment(connection.org_id, inserted?.id);
 
         return Response.json({ ok: true, payment_id: inserted?.id, matched_client: !!clientId });
-      },
+      }),
     },
   },
 });
