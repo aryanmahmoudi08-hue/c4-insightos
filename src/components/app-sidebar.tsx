@@ -47,6 +47,7 @@ import {
   Check,
   Link2,
   RotateCcw,
+  ImageUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -54,6 +55,7 @@ import { useAuth, useCurrentOrg, disableDevBypass } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
 import { listMyWorkspacesFn } from "@/lib/workspace.functions";
 import { setActiveWorkspaceId } from "@/lib/active-workspace";
+import { WorkspaceIcon, WorkspaceIconDialog } from "@/components/workspace-icon-dialog";
 import { useRole } from "@/hooks/use-role";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
 import { useDemoMode } from "@/hooks/use-demo-mode";
@@ -248,11 +250,19 @@ export function AppSidebar() {
               orgId: org?.org_id ?? "dev-org",
               name: org?.organizations?.name ?? "Dev Workspace",
               role: "owner",
+              iconUrl: null,
             },
-            { orgId: "preview-client", name: "Northside Coaching (preview)", role: "owner" },
+            {
+              orgId: "preview-client",
+              name: "Northside Coaching (preview)",
+              role: "owner",
+              iconUrl: null,
+            },
           ])
         : listMine(),
   });
+  const currentIconUrl = myWorkspaces.find((w) => w.orgId === org?.org_id)?.iconUrl ?? null;
+  const [iconDialogOpen, setIconDialogOpen] = useState(false);
   const switchWorkspace = (orgId: string) => {
     if (orgId === org?.org_id) return;
     if (devBypass) {
@@ -581,9 +591,11 @@ export function AppSidebar() {
                   className="flex h-8 w-full items-center gap-2 rounded-md border border-sidebar-border px-2 text-left text-[13px] hover:bg-sidebar-accent/60"
                   title="Workspace"
                 >
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-sidebar-accent text-[11px] font-semibold">
-                    {(org?.organizations?.name ?? "W").charAt(0).toUpperCase()}
-                  </span>
+                  <WorkspaceIcon
+                    name={org?.organizations?.name ?? "W"}
+                    iconUrl={currentIconUrl}
+                    className={currentIconUrl ? undefined : "bg-sidebar-accent"}
+                  />
                   <span className="flex-1 truncate">{org?.organizations?.name ?? "Workspace"}</span>
                   <ChevronDown className="h-3.5 w-3.5 opacity-60" />
                 </button>
@@ -602,9 +614,7 @@ export function AppSidebar() {
                           onSelect={() => switchWorkspace(w.orgId)}
                           className="gap-2"
                         >
-                          <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-muted text-[11px] font-semibold">
-                            {w.name.charAt(0).toUpperCase()}
-                          </span>
+                          <WorkspaceIcon name={w.name} iconUrl={w.iconUrl} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[13px]">{w.name}</span>
                             <span className="block text-2xs capitalize text-muted-foreground">
@@ -620,6 +630,15 @@ export function AppSidebar() {
                   <DropdownMenuLabel className="text-xs text-muted-foreground">
                     {org?.organizations?.name ?? "Workspace"}
                   </DropdownMenuLabel>
+                )}
+                {isAdmin && orgId && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setIconDialogOpen(true)} className="gap-2">
+                      <ImageUp className="h-3.5 w-3.5" />
+                      <span className="text-[13px]">Workspace icon</span>
+                    </DropdownMenuItem>
+                  </>
                 )}
                 {isAdmin && !devBypass && (
                   <>
@@ -746,6 +765,18 @@ export function AppSidebar() {
           </button>
         </div>
       </aside>
+      {/* Outside the aside: the hover-expanded sidebar folds away when the
+          menu closes, and the dialog must not fold away with it. */}
+      {isAdmin && orgId && (
+        <WorkspaceIconDialog
+          open={iconDialogOpen}
+          onOpenChange={setIconDialogOpen}
+          orgId={orgId}
+          name={org?.organizations?.name ?? "Workspace"}
+          iconUrl={currentIconUrl}
+          preview={devBypass}
+        />
+      )}
     </>
   );
 }
