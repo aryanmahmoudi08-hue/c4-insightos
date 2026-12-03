@@ -2,7 +2,7 @@
 // Server-only: the key never leaves the server.
 import Anthropic from "@anthropic-ai/sdk";
 
-export const AI_MODEL = "claude-opus-5-5";
+export const AI_MODEL = "claude-sonnet-5-5";
 export const AI_KEY_ENV = "ANTHROPIC_API_KEY";
 
 type Env = Record<string, string | undefined>;

@@ -150,7 +150,7 @@ and `.server.ts` files use `supabaseAdmin` for writes/admin operations/AI calls.
 ### AI
 
 Every AI feature runs on Claude through one helper, `src/lib/ai.server.ts` (official
-`@anthropic-ai/sdk`, model `claude-opus-5-5`, key `ANTHROPIC_API_KEY`). Use `askText` for prose,
+`@anthropic-ai/sdk`, model `claude-sonnet-5-5`, key `ANTHROPIC_API_KEY`). Use `askText` for prose,
 `askJson` with a closed JSON Schema for structured answers, and `sendToClaude` for tool loops
 (see `sentinel.server.ts`). It turns failures into `AiError`s with a message a person can act on
 (`aiErrorMessage`), and `aiConfigured()` is what `serverFeatures().ai` reports. Keep the existing
