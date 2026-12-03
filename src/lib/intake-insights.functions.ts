@@ -31,35 +31,9 @@ const QUESTION_TEXT: Record<string, string> = {
   content_type_helped: "Which content type helped most?",
 };
 
-async function callGemini(sys: string, userMsg: string): Promise<IntakeInsightsResult> {
-  const apiKey = process.env.LOVABLE_API_KEY;
-  if (!apiKey) throw new Error("LOVABLE_API_KEY not configured");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: userMsg },
-      ],
-      response_format: { type: "json_object" },
-    }),
-  });
-  if (!res.ok) {
-    const txt = await res.text();
-    if (res.status === 429) throw new Error("Rate limit — try again in a moment");
-    if (res.status === 402) throw new Error("AI credits exhausted — top up in workspace billing");
-    throw new Error(`AI Gateway [${res.status}]: ${txt.slice(0, 160)}`);
-  }
-  const json = await res.json();
-  const content = json.choices?.[0]?.message?.content ?? "{}";
-  let parsed: IntakeInsightsResult;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new Error("AI returned invalid JSON");
-  }
+async function callClaude(sys: string, userMsg: string): Promise<IntakeInsightsResult> {
+  const { askJsonText } = await import("./ai.server");
+  const parsed = await askJsonText<IntakeInsightsResult>({ system: sys, user: userMsg });
   return {
     bottlenecks: Array.isArray(parsed.bottlenecks) ? parsed.bottlenecks.slice(0, 8) : [],
     double_down: Array.isArray(parsed.double_down) ? parsed.double_down.slice(0, 8) : [],
@@ -102,7 +76,7 @@ ${fmt(BOTTLENECK_KEYS)}
 ${fmt(DOUBLE_DOWN_KEYS)}
 
 Produce the JSON now.`;
-    return callGemini(sys, userMsg);
+    return callClaude(sys, userMsg);
   });
 
 export const analyzeIntakesAggregate = createServerFn({ method: "POST" })
@@ -178,6 +152,6 @@ ${bottleneckBlock}
 ${doubleDownBlock}
 
 Produce the JSON now.`;
-    const result = await callGemini(sys, userMsg);
+    const result = await callClaude(sys, userMsg);
     return { ...result, sampleSize: rows.length };
   });

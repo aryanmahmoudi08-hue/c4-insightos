@@ -1,3 +1,4 @@
+import { aiConfigured } from "./ai.server";
 import { sendblueConfig, twilioConfig } from "./comms/comms-config.server";
 
 /** Which features this deployment has the server keys for. Yes/no only —
@@ -16,7 +17,7 @@ export function serverFeatures(
 ): ServerFeatures {
   const has = (k: string) => !!env[k]?.trim();
   return {
-    ai: has("LOVABLE_API_KEY"),
+    ai: aiConfigured(env),
     calling: twilioConfig().ok,
     texting: sendblueConfig().ok,
     metaAds: has("META_APP_ID") && has("META_APP_SECRET"),

@@ -1,9 +1,10 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { aiConfigured, askText } from "./ai.server";
 
 /**
  * Returns `null` ONLY for the two legitimate non-error states: no AI key
  * configured (a workspace-config state, not a bug) and client-not-found (a
- * genuine 404). Every other failure — a query erroring, the AI gateway
+ * genuine 404). Every other failure — a query erroring, Claude
  * failing, an unreadable AI response — throws instead of collapsing into the
  * same `null`, same fix as computeDemand. Previously all of these swallowed
  * into one indistinguishable `null`, and the caller (pre-close.functions.ts)
@@ -13,8 +14,7 @@ export async function buildPreCloseSummary(
   orgId: string,
   clientId: string,
 ): Promise<{ summary: string; raw: Record<string, unknown> } | null> {
-  const apiKey = process.env.LOVABLE_API_KEY;
-  if (!apiKey) return null;
+  if (!aiConfigured()) return null;
 
   const { data: client, error: clientError } = await supabaseAdmin
     .from("clients")
@@ -79,20 +79,7 @@ export async function buildPreCloseSummary(
   const sys = `You are a sales operations analyst. Given a prospect's DMs and call notes BEFORE they closed, write a single-paragraph pre-close summary (5-7 sentences) capturing: the trigger that started the conversation, their stated pain, key objections that came up, the moment intent shifted, and what finally got them to commit. Be specific, no fluff.`;
   const user = `Client: ${client.full_name} (${client.offer_name ?? "no offer"})\n\nCALLS:\n${callText || "(none)"}\n\nDMs:\n${dmText.slice(0, 8000) || "(none)"}`;
 
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: user },
-      ],
-    }),
-  });
-  if (!res.ok) throw new Error(`AI error [${res.status}]: ${await res.text()}`);
-  const json = await res.json();
-  const summary = json.choices?.[0]?.message?.content?.trim() ?? "";
+  const summary = await askText({ system: sys, user });
   if (!summary) throw new Error("AI returned an empty summary.");
   return {
     summary,

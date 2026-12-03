@@ -1,3 +1,4 @@
+import { aiConfigured, aiErrorMessage, askJson, askText } from "./ai.server";
 import {
   MECHANISM_KEYS,
   addWeights,
@@ -478,111 +479,63 @@ export async function computeWeeklyContentCheck(
 
 /* ---------------------------- AI layers ---------------------------- */
 
-async function gateway(system: string, user: string) {
-  const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) return "AI is not configured.";
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "openai/gpt-5.6-sol",
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-    }),
-  });
-  if (res.status === 429) return "AI rate limit hit — try again in a minute.";
-  if (res.status === 402) return "AI credits exhausted — add credits to keep using AI insights.";
-  if (!res.ok) return `AI error (${res.status}): ${(await res.text()).slice(0, 400)}`;
-  const json: any = await res.json();
-  return json.choices?.[0]?.message?.content?.trim() ?? "No insight returned.";
+async function gateway(system: string, user: string): Promise<string> {
+  try {
+    return await askText({ system, user });
+  } catch (e) {
+    return aiErrorMessage(e);
+  }
 }
 
-/** Structured tool-call variant of gateway() — same Lovable AI Gateway, same
- * "openai/gpt-5.6-sol" model, but forces JSON output via function-calling
- * (the same pattern coach-content.server.ts and analyze-content.server.ts
- * already use) instead of free-form markdown, so the AI Bottleneck Read can
+/** Structured variant of gateway() — same Claude model, but the answer must
+ * match a JSON schema instead of free-form markdown, so the AI Bottleneck Read can
  * render as real structured cards (Finding/Supporting Data/Why It
  * Matters/Recommended Action/Confidence/Relevant Records/Attribution
  * Limitations) instead of parsed prose. */
 async function gatewayInsights(system: string, user: string): Promise<BottleneckReadResult> {
-  const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) return { status: "not_configured" };
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "openai/gpt-5.6-sol",
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      tools: [
-        {
-          type: "function",
-          function: {
-            name: "bottleneck_read",
-            parameters: {
+  if (!aiConfigured()) return { status: "not_configured" };
+  try {
+    const parsed = await askJson<{ insights: BottleneckInsight[] }>({
+      system,
+      user,
+      schema: {
+        type: "object",
+        properties: {
+          insights: {
+            type: "array",
+            items: {
               type: "object",
               properties: {
-                insights: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    properties: {
-                      finding: { type: "string" },
-                      supportingData: { type: "string" },
-                      whyItMatters: { type: "string" },
-                      recommendedAction: { type: "string" },
-                      confidence: { type: "string", enum: ["high", "medium", "low"] },
-                      sampleSize: { type: "string" },
-                      relevantRecords: { type: "array", items: { type: "string" } },
-                      attributionLimitations: { type: "string" },
-                    },
-                    required: [
-                      "finding",
-                      "supportingData",
-                      "whyItMatters",
-                      "recommendedAction",
-                      "confidence",
-                      "sampleSize",
-                      "relevantRecords",
-                      "attributionLimitations",
-                    ],
-                    additionalProperties: false,
-                  },
-                },
+                finding: { type: "string" },
+                supportingData: { type: "string" },
+                whyItMatters: { type: "string" },
+                recommendedAction: { type: "string" },
+                confidence: { type: "string", enum: ["high", "medium", "low"] },
+                sampleSize: { type: "string" },
+                relevantRecords: { type: "array", items: { type: "string" } },
+                attributionLimitations: { type: "string" },
               },
-              required: ["insights"],
+              required: [
+                "finding",
+                "supportingData",
+                "whyItMatters",
+                "recommendedAction",
+                "confidence",
+                "sampleSize",
+                "relevantRecords",
+                "attributionLimitations",
+              ],
               additionalProperties: false,
             },
           },
         },
-      ],
-      tool_choice: { type: "function", function: { name: "bottleneck_read" } },
-    }),
-  });
-  if (res.status === 429)
-    return { status: "error", message: "AI rate limit hit — try again in a minute." };
-  if (res.status === 402)
-    return {
-      status: "error",
-      message: "AI credits exhausted — add credits to keep using AI insights.",
-    };
-  if (!res.ok)
-    return {
-      status: "error",
-      message: `AI error (${res.status}): ${(await res.text()).slice(0, 400)}`,
-    };
-  const json = await res.json();
-  const args = json.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-  if (!args) return { status: "error", message: "No structured insight returned." };
-  try {
-    const parsed = JSON.parse(args) as { insights: BottleneckInsight[] };
+        required: ["insights"],
+        additionalProperties: false,
+      },
+    });
     return { status: "ok", insights: Array.isArray(parsed.insights) ? parsed.insights : [] };
-  } catch {
-    return { status: "error", message: "AI returned malformed JSON." };
+  } catch (e) {
+    return { status: "error", message: aiErrorMessage(e) };
   }
 }
 

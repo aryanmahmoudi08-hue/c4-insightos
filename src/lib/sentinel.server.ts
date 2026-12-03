@@ -1,4 +1,13 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import { fetchCoreWindow, buildWeeklyReport } from "@/lib/weekly-report.server";
+import {
+  AI_NOT_CONFIGURED,
+  aiConfigured,
+  aiErrorMessage,
+  sendToClaude,
+  textOf,
+  type Send,
+} from "@/lib/ai.server";
 import { computeDemand } from "@/lib/content-signals.server";
 import { clientAtRiskReason } from "@/lib/client-risk";
 import {
@@ -162,28 +171,11 @@ Rules, non-negotiable:
 8. Keep answers tight and specific — this is a working dashboard assistant, not a report generator. A few sentences, not an essay, unless the user asks for detail.`;
 }
 
-type OpenAiMessage = {
-  role: string;
-  content: string | null;
-  tool_calls?: { id: string; function: { name: string; arguments: string } }[];
-  tool_call_id?: string;
-};
-
-async function callGateway(apiKey: string, messages: OpenAiMessage[]) {
-  return fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "openai/gpt-5.6-sol",
-      messages,
-      tools: TOOLS.map((t) => ({
-        type: "function",
-        function: { name: t.name, description: t.description, parameters: t.parameters },
-      })),
-      tool_choice: "auto",
-    }),
-  });
-}
+const CLAUDE_TOOLS: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({
+  name: t.name,
+  description: t.description,
+  input_schema: t.parameters,
+}));
 
 const MAX_TOOL_TURNS = 4;
 
@@ -192,63 +184,71 @@ export async function askSentinel(
   orgId: string,
   settings: WorkspaceSettings,
   conversation: SentinelMessage[],
+  send?: Send,
 ): Promise<{ reply: string; toolsUsed: string[] }> {
-  const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) return { reply: "AI is not configured.", toolsUsed: [] };
+  if (!send && !aiConfigured()) return { reply: AI_NOT_CONFIGURED, toolsUsed: [] };
 
-  const messages: OpenAiMessage[] = [
-    { role: "system", content: buildSystemPrompt() },
-    ...conversation,
-  ];
+  const messages: Anthropic.Beta.BetaMessageParam[] = conversation.map((m) => ({
+    role: m.role,
+    content: m.content,
+  }));
   const toolsUsed: string[] = [];
 
   for (let turn = 0; turn < MAX_TOOL_TURNS; turn++) {
-    let res: Response;
+    let reply: Anthropic.Beta.BetaMessage;
     try {
-      res = await callGateway(apiKey, messages);
+      reply = await sendToClaude(
+        {
+          max_tokens: 16000,
+          system: buildSystemPrompt(),
+          messages,
+          tools: CLAUDE_TOOLS,
+          output_config: { effort: "medium" },
+        },
+        { send },
+      );
     } catch (e) {
-      return {
-        reply: `AI request failed: ${e instanceof Error ? e.message : "network error"}`,
-        toolsUsed,
-      };
+      return { reply: aiErrorMessage(e), toolsUsed };
     }
-    if (res.status === 429)
-      return { reply: "AI rate limit hit — try again in a minute.", toolsUsed };
-    if (res.status === 402)
-      return { reply: "AI credits exhausted — add credits to keep using C4 Sentinel.", toolsUsed };
-    if (!res.ok)
-      return { reply: `AI error (${res.status}): ${(await res.text()).slice(0, 400)}`, toolsUsed };
 
-    const json: { choices?: { message?: OpenAiMessage }[] } = await res.json();
-    const msg = json.choices?.[0]?.message;
-    if (!msg) return { reply: "No response from AI.", toolsUsed };
-
-    if (msg.tool_calls && msg.tool_calls.length > 0) {
-      messages.push(msg);
-      for (const call of msg.tool_calls) {
-        const tool = TOOLS.find((t) => t.name === call.function.name);
+    const calls = reply.content.filter(
+      (b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use",
+    );
+    if (reply.stop_reason === "tool_use" && calls.length > 0) {
+      messages.push({ role: "assistant", content: reply.content });
+      const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      for (const call of calls) {
+        const tool = TOOLS.find((t) => t.name === call.name);
         let resultPayload: unknown;
+        let isError = false;
         if (!tool) {
-          resultPayload = { error: `Unknown tool: ${call.function.name}` };
+          resultPayload = { error: `Unknown tool: ${call.name}` };
+          isError = true;
         } else {
           try {
-            const args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+            const args =
+              call.input && typeof call.input === "object"
+                ? (call.input as Record<string, unknown>)
+                : {};
             resultPayload = await tool.run(sb, orgId, settings, args);
             toolsUsed.push(tool.name);
           } catch (e) {
             resultPayload = { error: e instanceof Error ? e.message : "Tool call failed." };
+            isError = true;
           }
         }
-        messages.push({
-          role: "tool",
-          tool_call_id: call.id,
+        results.push({
+          type: "tool_result",
+          tool_use_id: call.id,
           content: JSON.stringify(resultPayload),
+          ...(isError ? { is_error: true } : {}),
         });
       }
+      messages.push({ role: "user", content: results });
       continue;
     }
 
-    return { reply: msg.content?.trim() || "No insight returned.", toolsUsed };
+    return { reply: textOf(reply) || "No insight returned.", toolsUsed };
   }
 
   return {

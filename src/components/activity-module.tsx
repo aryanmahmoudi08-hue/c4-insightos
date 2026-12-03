@@ -1523,7 +1523,7 @@ export function ActivityModule({ role, title, subtitle }: Props) {
 
   // AI clustering (Part 2, item 4) — same pattern as the Closer dashboard:
   // groups raw exact-string buckets ("price," "too expensive," "can't afford
-  // it") into canonical objections via the Lovable AI Gateway, falling back to
+  // it") into canonical objections via Claude, falling back to
   // today's exact-string bucketing whenever clustering hasn't resolved or the
   // AI gateway isn't configured (applyObjectionClusters returns raw 1:1 on null).
   const clusterObjections = useServerFn(clusterObjectionsFn);

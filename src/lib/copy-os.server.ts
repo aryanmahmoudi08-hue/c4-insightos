@@ -1,4 +1,4 @@
-// Server-only helpers for CopyOS. Calls Lovable AI Gateway with a system
+// Server-only helpers for CopyOS. Calls Claude with a system
 // prompt grounded in the full distilled KJ Rainey "Copy Elite" + "Digital
 // Persuasion" mentorship (see copy-os-knowledge.server.ts).
 import { KJ_KNOWLEDGE } from "./copy-os-knowledge.server";
@@ -7,8 +7,7 @@ import {
   mechanismBlock,
   PRODUCTION_BREAKDOWN_SPEC,
 } from "./content-system-knowledge.server";
-
-const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
+import { askJson, askText } from "./ai.server";
 
 export const COPY_TYPES = [
   "story_sequence",
@@ -80,24 +79,6 @@ function dnaBlock(c: ClientDNA | null | undefined): string {
   return parts.join("\n\n");
 }
 
-async function callGateway(body: unknown): Promise<unknown> {
-  const apiKey = process.env.LOVABLE_API_KEY;
-  if (!apiKey) throw new Error("AI not configured");
-  const res = await fetch(GATEWAY, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (res.status === 429) throw new Error("Rate limited. Try again in a moment.");
-  if (res.status === 402) throw new Error("AI credits exhausted. Add credits to your workspace.");
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    console.error("CopyOS gateway error", res.status, t);
-    throw new Error("AI gateway error");
-  }
-  return res.json();
-}
-
 export async function generateCopy(input: {
   copy_type: CopyType;
   goal?: string | null;
@@ -139,16 +120,7 @@ ${dnaBlock(input.client)}${swipeBlock}${strategyBlock}
 
 Now write the copy.${mech ? " Follow the OUTPUT CONTRACT sections A-H exactly." : ` If the format calls for multiple variants (hooks, subject lines), provide 3-5. Otherwise write one tight piece. End with a "WHY THIS WORKS" section in 2-3 bullets referencing the framework levers used.`}`;
 
-  const json = (await callGateway({
-    model: "google/gemini-2.5-flash",
-    messages: [
-      { role: "system", content: KJ_SYSTEM },
-      { role: "user", content: user },
-    ],
-  })) as { choices?: { message?: { content?: string } }[] };
-  const out = json.choices?.[0]?.message?.content?.trim();
-  if (!out) throw new Error("Empty AI response");
-  return out;
+  return askText({ system: KJ_SYSTEM, user, cacheSystem: true });
 }
 
 export async function reviewCopy(input: {
@@ -164,63 +136,49 @@ ${dnaBlock(input.client)}
 COPY TO REVIEW:
 ${input.copy}`;
 
-  const json = (await callGateway({
-    model: "google/gemini-2.5-flash",
-    messages: [
-      { role: "system", content: KJ_SYSTEM },
-      { role: "user", content: user },
-    ],
-    tools: [
-      {
-        type: "function",
-        function: {
-          name: "review",
-          parameters: {
-            type: "object",
-            properties: {
-              score: { type: "number" },
-              big_domino: { type: "string" },
-              strengths: { type: "array", items: { type: "string" } },
-              weaknesses: { type: "array", items: { type: "string" } },
-              line_edits: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    line: { type: "string" },
-                    fix: { type: "string" },
-                  },
-                  required: ["line", "fix"],
-                  additionalProperties: false,
-                },
-              },
-              rewrite_suggestion: { type: "string" },
-            },
-            required: [
-              "score",
-              "big_domino",
-              "strengths",
-              "weaknesses",
-              "line_edits",
-              "rewrite_suggestion",
-            ],
-            additionalProperties: false,
-          },
-        },
-      },
-    ],
-    tool_choice: { type: "function", function: { name: "review" } },
-  })) as { choices?: { message?: { tool_calls?: { function?: { arguments?: string } }[] } }[] };
-  const args = json.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-  if (!args) throw new Error("Empty AI response");
-  return JSON.parse(args) as {
+  return askJson<{
     score: number;
     big_domino: string;
     strengths: string[];
     weaknesses: string[];
     line_edits: { line: string; fix: string }[];
     rewrite_suggestion: string;
-  };
+  }>({
+    system: KJ_SYSTEM,
+    cacheSystem: true,
+    user,
+    schema: {
+      type: "object",
+      properties: {
+        score: { type: "number" },
+        big_domino: { type: "string" },
+        strengths: { type: "array", items: { type: "string" } },
+        weaknesses: { type: "array", items: { type: "string" } },
+        line_edits: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              line: { type: "string" },
+              fix: { type: "string" },
+            },
+            required: ["line", "fix"],
+            additionalProperties: false,
+          },
+        },
+        rewrite_suggestion: { type: "string" },
+      },
+      required: [
+        "score",
+        "big_domino",
+        "strengths",
+        "weaknesses",
+        "line_edits",
+        "rewrite_suggestion",
+      ],
+      additionalProperties: false,
+    },
+  });
 }
 
 export async function suggestAngles(input: { client?: ClientDNA | null; count?: number }) {
@@ -229,45 +187,31 @@ export async function suggestAngles(input: { client?: ClientDNA | null; count?: 
 CLIENT DNA:
 ${dnaBlock(input.client)}`;
 
-  const json = (await callGateway({
-    model: "google/gemini-2.5-flash",
-    messages: [
-      { role: "system", content: KJ_SYSTEM },
-      { role: "user", content: user },
-    ],
-    tools: [
-      {
-        type: "function",
-        function: {
-          name: "angles",
-          parameters: {
+  return askJson<{ angles: { trigger: string; hook: string; big_domino: string }[] }>({
+    system: KJ_SYSTEM,
+    cacheSystem: true,
+    user,
+    schema: {
+      type: "object",
+      properties: {
+        angles: {
+          type: "array",
+          items: {
             type: "object",
             properties: {
-              angles: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    trigger: { type: "string" },
-                    hook: { type: "string" },
-                    big_domino: { type: "string" },
-                  },
-                  required: ["trigger", "hook", "big_domino"],
-                  additionalProperties: false,
-                },
-              },
+              trigger: { type: "string" },
+              hook: { type: "string" },
+              big_domino: { type: "string" },
             },
-            required: ["angles"],
+            required: ["trigger", "hook", "big_domino"],
             additionalProperties: false,
           },
         },
       },
-    ],
-    tool_choice: { type: "function", function: { name: "angles" } },
-  })) as { choices?: { message?: { tool_calls?: { function?: { arguments?: string } }[] } }[] };
-  const args = json.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-  if (!args) throw new Error("Empty AI response");
-  return JSON.parse(args) as { angles: { trigger: string; hook: string; big_domino: string }[] };
+      required: ["angles"],
+      additionalProperties: false,
+    },
+  });
 }
 
 export async function extractVoiceFingerprint(transcripts: string) {
@@ -276,50 +220,32 @@ export async function extractVoiceFingerprint(transcripts: string) {
 TRANSCRIPTS:
 ${transcripts.slice(0, 12000)}`;
 
-  const json = (await callGateway({
-    model: "google/gemini-2.5-flash",
-    messages: [
-      {
-        role: "system",
-        content: "You analyze speech patterns to extract a reusable voice fingerprint.",
+  return askJson<Record<string, string | string[]>>({
+    system: "You analyze speech patterns to extract a reusable voice fingerprint.",
+    user,
+    schema: {
+      type: "object",
+      properties: {
+        avg_sentence_length: { type: "string" },
+        opening_patterns: { type: "array", items: { type: "string" } },
+        transition_phrases: { type: "array", items: { type: "string" } },
+        overused_words: { type: "array", items: { type: "string" } },
+        never_uses: { type: "array", items: { type: "string" } },
+        emotional_temperature: { type: "string" },
+        common_analogies: { type: "array", items: { type: "string" } },
+        closing_patterns: { type: "array", items: { type: "string" } },
       },
-      { role: "user", content: user },
-    ],
-    tools: [
-      {
-        type: "function",
-        function: {
-          name: "fingerprint",
-          parameters: {
-            type: "object",
-            properties: {
-              avg_sentence_length: { type: "string" },
-              opening_patterns: { type: "array", items: { type: "string" } },
-              transition_phrases: { type: "array", items: { type: "string" } },
-              overused_words: { type: "array", items: { type: "string" } },
-              never_uses: { type: "array", items: { type: "string" } },
-              emotional_temperature: { type: "string" },
-              common_analogies: { type: "array", items: { type: "string" } },
-              closing_patterns: { type: "array", items: { type: "string" } },
-            },
-            required: [
-              "avg_sentence_length",
-              "opening_patterns",
-              "transition_phrases",
-              "overused_words",
-              "never_uses",
-              "emotional_temperature",
-              "common_analogies",
-              "closing_patterns",
-            ],
-            additionalProperties: false,
-          },
-        },
-      },
-    ],
-    tool_choice: { type: "function", function: { name: "fingerprint" } },
-  })) as { choices?: { message?: { tool_calls?: { function?: { arguments?: string } }[] } }[] };
-  const args = json.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-  if (!args) throw new Error("Empty AI response");
-  return JSON.parse(args);
+      required: [
+        "avg_sentence_length",
+        "opening_patterns",
+        "transition_phrases",
+        "overused_words",
+        "never_uses",
+        "emotional_temperature",
+        "common_analogies",
+        "closing_patterns",
+      ],
+      additionalProperties: false,
+    },
+  });
 }

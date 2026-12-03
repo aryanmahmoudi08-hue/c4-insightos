@@ -13,34 +13,9 @@ interface Result {
   sampleSize: number;
 }
 
-async function callGemini(sys: string, userMsg: string): Promise<Result> {
-  const apiKey = process.env.LOVABLE_API_KEY;
-  if (!apiKey) throw new Error("LOVABLE_API_KEY not configured");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: userMsg },
-      ],
-      response_format: { type: "json_object" },
-    }),
-  });
-  if (!res.ok) {
-    const txt = await res.text();
-    if (res.status === 429) throw new Error("Rate limit — try again shortly");
-    if (res.status === 402) throw new Error("AI credits exhausted");
-    throw new Error(`AI Gateway [${res.status}]: ${txt.slice(0, 160)}`);
-  }
-  const json = await res.json();
-  const content = json.choices?.[0]?.message?.content ?? "{}";
-  try {
-    return JSON.parse(content);
-  } catch {
-    throw new Error("AI returned invalid JSON");
-  }
+async function callClaude(sys: string, userMsg: string): Promise<Result> {
+  const { askJsonText } = await import("./ai.server");
+  return askJsonText<Result>({ system: sys, user: userMsg });
 }
 
 export const analyzeLeads = createServerFn({ method: "POST" })
@@ -70,6 +45,6 @@ export const analyzeLeads = createServerFn({ method: "POST" })
 Respond as JSON: {"bottlenecks":[{"title","body","recommendation"}],"double_down":[...],"priority_leads":[{"name","reason"}]}.
 Be concrete, reference real patterns from the data. Keep bodies under 25 words.`;
     const userMsg = JSON.stringify({ count: leads.length, leads: leads.slice(0, 200) });
-    const out = await callGemini(sys, userMsg);
+    const out = await callClaude(sys, userMsg);
     return { ...out, sampleSize: leads.length };
   });

@@ -1,10 +1,11 @@
+import { aiConfigured, askText } from "./ai.server";
 /**
  * Confirmed real gap (Sales Tracking Part 2 research): objections are typed
  * freehand by reps, split on `/[,;\n|]+/`, and bucketed by exact lowercased
  * string — "price," "too expensive," and "can't afford it" are 3 separate
  * rows today with zero token overlap, unfixable by better string matching
- * alone. This is a real LLM clustering pass, same Lovable AI Gateway pattern
- * every other AI call in this app uses — graceful "AI not configured"
+ * alone. This is a real LLM clustering pass on Claude, like every other AI call
+ * in this app — graceful "AI not configured"
  * fallback (returns null, caller keeps today's exact-string bucketing,
  * never blocks the page).
  */
@@ -12,27 +13,12 @@
 export type ObjectionCluster = { canonical: string; members: string[]; count: number };
 
 async function gateway(system: string, user: string): Promise<string | null> {
-  const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) return null;
-  let res: Response;
+  if (!aiConfigured()) return null;
   try {
-    res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai/gpt-5.6-sol",
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      }),
-    });
+    return await askText({ system, user, effort: "low" });
   } catch {
     return null;
   }
-  if (!res.ok) return null;
-  const json: { choices?: { message?: { content?: string } }[] } = await res.json();
-  return json.choices?.[0]?.message?.content?.trim() ?? null;
 }
 
 const SYSTEM_PROMPT = `You cluster raw sales-call objections into canonical buckets. Reps type these freehand, so the same real objection is worded differently call to call (e.g. "price," "too expensive," and "can't afford it" are the same underlying objection).

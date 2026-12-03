@@ -292,32 +292,9 @@ export const importCsvRows = createServerFn({ method: "POST" })
   });
 
 // ------ AI bottleneck / double-down analysis for a VSL ------
-async function callGemini(sys: string, userMsg: string) {
-  const apiKey = process.env.LOVABLE_API_KEY;
-  if (!apiKey) throw new Error("LOVABLE_API_KEY not configured");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: userMsg },
-      ],
-      response_format: { type: "json_object" },
-    }),
-  });
-  if (!res.ok) {
-    if (res.status === 429) throw new Error("Rate limit — try again in a moment");
-    if (res.status === 402) throw new Error("AI credits exhausted — top up in workspace billing");
-    throw new Error(`AI Gateway [${res.status}]`);
-  }
-  const j = await res.json();
-  try {
-    return JSON.parse(j.choices?.[0]?.message?.content ?? "{}");
-  } catch {
-    throw new Error("AI returned invalid JSON");
-  }
+async function callClaude(sys: string, userMsg: string): Promise<Record<string, unknown>> {
+  const { askJsonText } = await import("./ai.server");
+  return askJsonText<Record<string, unknown>>({ system: sys, user: userMsg });
 }
 
 type TranscriptLine = { t: number; text: string };
@@ -415,7 +392,7 @@ Transcript / script (with timestamps if available):
 ${transcriptBlock}
 
 Produce the JSON.`;
-    const result = await callGemini(sys, userMsg);
+    const result = await callClaude(sys, userMsg);
     // A minor version of the same cold-start problem as the content engine:
     // this can run with as few as 1 snapshot (a=0 above just reads "flat"/"+new"
     // rather than crashing, but a single-snapshot trend isn't a trend). Surface
@@ -736,41 +713,4 @@ export const setVslRecommendationStatus = createServerFn({ method: "POST" })
       .single();
     if (error) throw error;
     return saved;
-  });
-
-// ------ Transcribe from audio file (base64) ------
-export const transcribeAudio = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (input: { vsl_id: string; filename: string; mime: string; base64: string }) => input,
-  )
-  .handler(async ({ data, context }) => {
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("LOVABLE_API_KEY not configured");
-    const bin = Uint8Array.from(atob(data.base64), (c) => c.charCodeAt(0));
-    const blob = new Blob([bin], { type: data.mime });
-    const form = new FormData();
-    form.append("file", blob, data.filename);
-    form.append("model", "openai/gpt-4o-mini-transcribe");
-    form.append("response_format", "verbose_json");
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/audio/transcriptions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}` },
-      body: form,
-    });
-    if (!res.ok) throw new Error(`Transcription failed [${res.status}]`);
-    const j = (await res.json()) as {
-      segments?: Array<{ start?: number; text?: string }>;
-      text?: string;
-    };
-    const segs = Array.isArray(j.segments) ? j.segments : null;
-    const transcript = segs
-      ? segs.map((s) => ({ t: Number(s.start) || 0, text: String(s.text || "").trim() }))
-      : [{ t: 0, text: String(j.text || "") }];
-    const { error } = await context.supabase
-      .from("vsls")
-      .update({ transcript_json: transcript })
-      .eq("id", data.vsl_id);
-    if (error) throw error;
-    return { lines: transcript.length };
   });

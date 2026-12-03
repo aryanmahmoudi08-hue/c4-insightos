@@ -42,7 +42,6 @@ import {
   TrendingUp,
   Save,
   Play,
-  Mic,
   Trash2,
   HelpCircle,
   Pencil,
@@ -63,7 +62,6 @@ import {
   addSnapshot,
   importCsvRows,
   analyzeVsl,
-  transcribeAudio,
   listVslActionQueue,
   upsertVslRecommendation,
   setVslRecommendationStatus,
@@ -87,7 +85,6 @@ import {
   mockVsls,
   mockVslSnapshots,
   mockVslInsights,
-  mockTranscriptLines,
   mockFaqVideos,
   mockVslActionQueue,
   mockVslFunnel,
@@ -1019,17 +1016,11 @@ function ImportDialog({ vslId }: { vslId: string }) {
 function ScriptTranscriptEditor({ vsl }: { vsl: any }) {
   const qc = useQueryClient();
   const upsert = useServerFn(upsertVsl);
-  const trans = useServerFn(transcribeAudio);
-  const aiReady = useFeatureReady("ai");
-  const { devBypass } = useAuth();
-  const { demoMode } = useDemoMode();
-  const demo = devBypass || demoMode;
   const [script, setScript] = useState<string>(vsl.script || "");
   const [transcriptText, setTranscriptText] = useState<string>(() => {
     const arr = Array.isArray(vsl.transcript_json) ? vsl.transcript_json : [];
     return arr.map((l: any) => `[${mmss(l.t)}] ${l.text}`).join("\n");
   });
-  const [uploading, setUploading] = useState(false);
 
   const parseTranscript = (txt: string) => {
     const out: Array<{ t: number; text: string }> = [];
@@ -1068,34 +1059,6 @@ function ScriptTranscriptEditor({ vsl }: { vsl: any }) {
     onError: (e: any) => toast.error(e.message),
   });
 
-  const onFile = async (file: File) => {
-    if (file.size > 25 * 1024 * 1024) return toast.error("File must be under 25 MB");
-    setUploading(true);
-    try {
-      if (demo) {
-        const lines = mockTranscriptLines();
-        await withMockDelay(undefined);
-        setTranscriptText(lines.map((l) => `[${mmss(l.t)}] ${l.text}`).join("\n"));
-        toast.success(`Transcribed ${lines.length} lines`);
-        return;
-      }
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const base64 = btoa(bin);
-      const r: any = await trans({
-        data: { vsl_id: vsl.id, filename: file.name, mime: file.type || "audio/mpeg", base64 },
-      });
-      toast.success(`Transcribed ${r.lines} lines`);
-      qc.invalidateQueries({ queryKey: ["vsls"] });
-    } catch (e: any) {
-      toast.error(e.message || "Transcription failed");
-    } finally {
-      setUploading(false);
-    }
-  };
-
   return (
     <div className="border-t border-border p-4">
       <Tabs defaultValue="transcript">
@@ -1107,31 +1070,10 @@ function ScriptTranscriptEditor({ vsl }: { vsl: any }) {
           <div className="flex items-center justify-between gap-2">
             <div className="text-2xs text-muted-foreground">
               One line per beat. Prefix with <span className="font-mono">[m:ss]</span> to lock a
-              timestamp. Match drop-off moments to what's being said.
+              timestamp. Match drop-off moments to what's being said. Paste the transcript your
+              video host or editor exports (Wistia, Descript, YouTube).
             </div>
             <div className="flex items-center gap-2">
-              {aiReady ? (
-                <label className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1 text-xs cursor-pointer hover:bg-muted">
-                  {uploading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Mic className="h-3.5 w-3.5" />
-                  )}
-                  Auto-transcribe
-                  <input
-                    type="file"
-                    accept="audio/*,video/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) onFile(f);
-                      e.currentTarget.value = "";
-                    }}
-                  />
-                </label>
-              ) : (
-                <FeatureOff feature="ai" />
-              )}
               <Button
                 size="sm"
                 className="gap-1.5"

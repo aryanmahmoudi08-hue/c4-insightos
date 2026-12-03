@@ -1489,7 +1489,7 @@ WHY THIS WORKS:
 - Names the real bottleneck (trust, not volume) before offering the fix
 - Ends on a low-friction, curiosity-driven CTA
 
-Connect a real LOVABLE_API_KEY to replace this with a live generation.`,
+Add ANTHROPIC_API_KEY to replace this with a live generation.`,
   };
 }
 
@@ -1732,7 +1732,7 @@ export function mockTranscriptLines() {
   return [
     { t: 0, text: "[MOCK transcript — Dev Bypass, no live AI key]" },
     { t: 4, text: "This is a placeholder transcript line so the UI has something to render." },
-    { t: 9, text: "Connect a real LOVABLE_API_KEY to transcribe real audio." },
+    { t: 9, text: "Paste a real transcript to replace this." },
   ];
 }
 
@@ -1761,7 +1761,7 @@ export function mockStorySequenceSlides(count: number): string[] {
   return Array.from(
     { length: count },
     (_, i) =>
-      `[MOCK — Dev Bypass] Slide ${i + 1} body copy would appear here. Connect a real LOVABLE_API_KEY to generate this slide for real.`,
+      `[MOCK — Dev Bypass] Slide ${i + 1} body copy would appear here. Add ANTHROPIC_API_KEY to generate this slide for real.`,
   );
 }
 

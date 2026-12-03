@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { AI_NOT_CONFIGURED, aiConfigured, aiErrorMessage, askText } from "./ai.server";
 
 export type DailyWinInput = {
   org_id: string;
@@ -95,8 +96,7 @@ export type WinRow = {
 };
 
 export async function analyzeWins(rows: WinRow[], days: number) {
-  const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) return { insight: "AI is not configured." };
+  if (!aiConfigured()) return { insight: AI_NOT_CONFIGURED };
   if (!rows.length) return { insight: "No daily wins logged in this window yet." };
 
   const log = rows
@@ -131,21 +131,12 @@ Name every student whose blocker repeats 3+ days or whose energy trends under 5,
 Be blunt and specific. Use names and numbers. No filler.`;
 
   try {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: sys },
-          { role: "user", content: `Window: last ${days} days. ${rows.length} logs.\n\n${log}` },
-        ],
-      }),
+    const insight = await askText({
+      system: sys,
+      user: `Window: last ${days} days. ${rows.length} logs.\n\n${log}`,
     });
-    if (!res.ok) return { insight: `AI error (${res.status}): ${await res.text()}` };
-    const json = await res.json();
-    return { insight: json.choices?.[0]?.message?.content?.trim() ?? "No insight returned." };
+    return { insight };
   } catch (e) {
-    return { insight: `AI error: ${(e as Error).message}` };
+    return { insight: aiErrorMessage(e) };
   }
 }

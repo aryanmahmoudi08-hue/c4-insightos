@@ -47,7 +47,7 @@ show "not set up" rather than failing:
 
 | Feature | Server keys |
 | --- | --- |
-| AI insights, coaching, generation | `LOVABLE_API_KEY` |
+| AI insights, coaching, generation (Claude) | `ANTHROPIC_API_KEY` |
 | Browser calling | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, `TWILIO_TWIML_APP_SID`, `TWILIO_WEBHOOK_BASE_URL` |
 | Texting and SMS blasts | `SENDBLUE_API_KEY_ID`, `SENDBLUE_API_SECRET`, `SENDBLUE_WEBHOOK_SECRET` |
 | Meta Ads spend | `META_APP_ID`, `META_APP_SECRET` |

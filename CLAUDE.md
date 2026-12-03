@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 90 unit test files / ~960 unit tests, and 16 integration files / ~110 tests. Business logic in `src/lib/*.ts` is generally
+There are 91 unit test files / ~975 unit tests, and 16 integration files / ~110 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -149,12 +149,15 @@ and `.server.ts` files use `supabaseAdmin` for writes/admin operations/AI calls.
 
 ### AI
 
-Several `.server.ts` modules (daily-wins, content-signals, coach-content, copy-os, etc.) call the
-Lovable AI Gateway directly (`https://ai.gateway.lovable.dev/v1/chat/completions`, bearer
-`process.env.LOVABLE_API_KEY`, typically model `google/gemini-2.5-flash`) to generate
-plain-language insight summaries from logged data. Follow the existing pattern (system prompt
-with strict output sections, hard truncate the input log, graceful "AI is not configured" /
-"AI error" fallback) when adding new insight generators rather than introducing a new SDK/client.
+Every AI feature runs on Claude through one helper, `src/lib/ai.server.ts` (official
+`@anthropic-ai/sdk`, model `claude-opus-5-5`, key `ANTHROPIC_API_KEY`). Use `askText` for prose,
+`askJson` with a closed JSON Schema for structured answers, and `sendToClaude` for tool loops
+(see `sentinel.server.ts`). It turns failures into `AiError`s with a message a person can act on
+(`aiErrorMessage`), and `aiConfigured()` is what `serverFeatures().ai` reports. Keep the existing
+pattern when adding an insight generator (system prompt with strict output sections, hard
+truncate the input log, graceful "not set up" / error fallback); never call another provider or
+fetch the API by hand. Tests pass a fake `send` instead of calling Claude. There is no audio
+transcription: Claude doesn't take audio, so VSL transcripts are pasted in.
 
 ### Deployment / server entry
 
@@ -195,7 +198,7 @@ middleware — both need to stay registered for auth and error handling to work 
 ### Env vars
 
 Server: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
-`SUPABASE_PROJECT_ID`, `LOVABLE_API_KEY` (AI), `META_APP_ID`/`META_APP_SECRET` (Meta Ads OAuth),
+`SUPABASE_PROJECT_ID`, `ANTHROPIC_API_KEY` (AI, Claude), `META_APP_ID`/`META_APP_SECRET` (Meta Ads OAuth),
 `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (Google sign-in/calendar), the `TWILIO_*` and
 `SENDBLUE_*` keys listed in `src/lib/comms/comms-config.server.ts` (calling/texting), and
 `APP_URL`. All server-only — secrets must never reach the client bundle. The README's
