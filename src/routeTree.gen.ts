@@ -54,6 +54,7 @@ import { Route as ApiPublicCalendlyRouteImport } from './routes/api/public/calen
 import { Route as ApiPublicCloseRouteImport } from './routes/api/public/close'
 import { Route as ApiPublicFanbasisRouteImport } from './routes/api/public/fanbasis'
 import { Route as ApiPublicHiringFormRouteImport } from './routes/api/public/hiring-form'
+import { Route as ApiPublicOnboardingFormRouteImport } from './routes/api/public/onboarding-form'
 import { Route as ApiPublicPaypalRouteImport } from './routes/api/public/paypal'
 import { Route as ApiPublicSchedulerTickRouteImport } from './routes/api/public/scheduler-tick'
 import { Route as ApiPublicStripeRouteImport } from './routes/api/public/stripe'
@@ -303,6 +304,11 @@ const ApiPublicHiringFormRoute = ApiPublicHiringFormRouteImport.update({
   path: '/api/public/hiring-form',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicOnboardingFormRoute = ApiPublicOnboardingFormRouteImport.update({
+  id: '/api/public/onboarding-form',
+  path: '/api/public/onboarding-form',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPaypalRoute = ApiPublicPaypalRouteImport.update({
   id: '/api/public/paypal',
   path: '/api/public/paypal',
@@ -428,6 +434,7 @@ export interface FileRoutesByFullPath {
   '/api/public/close': typeof ApiPublicCloseRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
+  '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
@@ -489,6 +496,7 @@ export interface FileRoutesByTo {
   '/api/public/close': typeof ApiPublicCloseRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
+  '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
@@ -552,6 +560,7 @@ export interface FileRoutesById {
   '/api/public/close': typeof ApiPublicCloseRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
+  '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
@@ -615,6 +624,7 @@ export interface FileRouteTypes {
     | '/api/public/close'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
+    | '/api/public/onboarding-form'
     | '/api/public/paypal'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
@@ -676,6 +686,7 @@ export interface FileRouteTypes {
     | '/api/public/close'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
+    | '/api/public/onboarding-form'
     | '/api/public/paypal'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
@@ -738,6 +749,7 @@ export interface FileRouteTypes {
     | '/api/public/close'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
+    | '/api/public/onboarding-form'
     | '/api/public/paypal'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
@@ -770,6 +782,7 @@ export interface RootRouteChildren {
   ApiPublicCloseRoute: typeof ApiPublicCloseRoute
   ApiPublicFanbasisRoute: typeof ApiPublicFanbasisRoute
   ApiPublicHiringFormRoute: typeof ApiPublicHiringFormRoute
+  ApiPublicOnboardingFormRoute: typeof ApiPublicOnboardingFormRoute
   ApiPublicPaypalRoute: typeof ApiPublicPaypalRoute
   ApiPublicSchedulerTickRoute: typeof ApiPublicSchedulerTickRoute
   ApiPublicStripeRoute: typeof ApiPublicStripeRoute
@@ -1104,6 +1117,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHiringFormRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/onboarding-form': {
+      id: '/api/public/onboarding-form'
+      path: '/api/public/onboarding-form'
+      fullPath: '/api/public/onboarding-form'
+      preLoaderRoute: typeof ApiPublicOnboardingFormRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/paypal': {
       id: '/api/public/paypal'
       path: '/api/public/paypal'
@@ -1299,6 +1319,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCloseRoute: ApiPublicCloseRoute,
   ApiPublicFanbasisRoute: ApiPublicFanbasisRoute,
   ApiPublicHiringFormRoute: ApiPublicHiringFormRoute,
+  ApiPublicOnboardingFormRoute: ApiPublicOnboardingFormRoute,
   ApiPublicPaypalRoute: ApiPublicPaypalRoute,
   ApiPublicSchedulerTickRoute: ApiPublicSchedulerTickRoute,
   ApiPublicStripeRoute: ApiPublicStripeRoute,

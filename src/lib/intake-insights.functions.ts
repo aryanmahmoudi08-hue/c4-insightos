@@ -13,23 +13,22 @@ interface IntakeInsightsResult {
   sampleSize?: number;
 }
 
-const BOTTLENECK_KEYS = ["objections_before", "join_sooner", "fear"] as const;
-const DOUBLE_DOWN_KEYS = [
-  "first_touchpoint",
-  "pivotal_moment",
-  "beliefs_shifted",
-  "content_type_helped",
-] as const;
+type Sb = { from: (table: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any -- onboarding_form isn't in the generated types yet
 
-const QUESTION_TEXT: Record<string, string> = {
-  objections_before: "What hesitations or doubts almost stopped you from joining?",
-  join_sooner: "What could we have done to make you join 30 days sooner?",
-  fear: "What's your biggest fear about this not working?",
-  first_touchpoint: "What was the first piece of content / touchpoint that made you discover us?",
-  pivotal_moment: "What was the moment you decided 'I have to work with them'?",
-  beliefs_shifted: "What belief [income wise] shifted when you saw our content?",
-  content_type_helped: "Which content type helped most?",
-};
+/** The workspace's red (bottleneck) and green (double-down) questions —
+ *  its own tags once it has a question list, the built-in ones until then. */
+async function taggedFor(supabase: unknown, orgId: string) {
+  const { activeQuestions, taggedQuestions } = await import("./onboarding-questions");
+  const { data } = await (supabase as Sb)
+    .from("onboarding_form")
+    .select("questions")
+    .eq("org_id", orgId)
+    .maybeSingle();
+  return taggedQuestions(activeQuestions(data?.questions ?? null));
+}
+
+const NONE_TAGGED =
+  "No questions are tagged red or green yet. Tag some on the Onboarding page, then analyze again.";
 
 async function callClaude(sys: string, userMsg: string): Promise<IntakeInsightsResult> {
   const { askJsonText } = await import("./ai.server");
@@ -43,18 +42,25 @@ async function callClaude(sys: string, userMsg: string): Promise<IntakeInsightsR
 export const analyzeIntake = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { responseId: string }) => input)
-  .handler(async ({ data }): Promise<IntakeInsightsResult> => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: row, error } = await supabaseAdmin
+  .handler(async ({ data, context }): Promise<IntakeInsightsResult> => {
+    const { supabase, userId } = context;
+    const { activeOrgId } = await import("./active-workspace.server");
+    const orgId = await activeOrgId(supabase, userId);
+    // The caller's own client and workspace: an intake id from another
+    // workspace is "not found", not read with the service role.
+    const { data: row, error } = await supabase
       .from("onboarding_responses")
       .select("responses")
       .eq("id", data.responseId)
+      .eq("org_id", orgId)
       .maybeSingle();
     if (error || !row) throw new Error("Intake not found");
     const answers = (row.responses ?? {}) as Record<string, string>;
+    const tagged = await taggedFor(supabase, orgId);
+    if (!tagged.bottleneck.length && !tagged.doubleDown.length) throw new Error(NONE_TAGGED);
 
-    const fmt = (keys: readonly string[]) =>
-      keys.map((k) => `Q: ${QUESTION_TEXT[k]}\nA: ${answers[k] || "(no answer)"}`).join("\n\n");
+    const fmt = (qs: { key: string; label: string }[]) =>
+      qs.map((q) => `Q: ${q.label}\nA: ${answers[q.key] || "(no answer)"}`).join("\n\n");
 
     const sys = `You analyze a single client onboarding intake for a high-ticket coaching business.
 Two question groups:
@@ -70,10 +76,10 @@ Respond ONLY with valid JSON:
 }`;
 
     const userMsg = `=== Bottleneck answers ===
-${fmt(BOTTLENECK_KEYS)}
+${fmt(tagged.bottleneck) || "(none tagged)"}
 
 === Double-down answers ===
-${fmt(DOUBLE_DOWN_KEYS)}
+${fmt(tagged.doubleDown) || "(none tagged)"}
 
 Produce the JSON now.`;
     return callClaude(sys, userMsg);
@@ -111,6 +117,8 @@ export const analyzeIntakesAggregate = createServerFn({ method: "POST" })
     if (!rows || rows.length === 0) {
       return { bottlenecks: [], double_down: [], sampleSize: 0 };
     }
+    const tagged = await taggedFor(supabase, m.org_id);
+    if (!tagged.bottleneck.length && !tagged.doubleDown.length) throw new Error(NONE_TAGGED);
 
     const collect = (key: string) =>
       rows
@@ -119,12 +127,11 @@ export const analyzeIntakesAggregate = createServerFn({ method: "POST" })
         .map((s) => `- ${s}`)
         .join("\n");
 
-    const bottleneckBlock = BOTTLENECK_KEYS.map(
-      (k) => `--- ${QUESTION_TEXT[k]} ---\n${collect(k) || "(no answers)"}`,
-    ).join("\n\n");
-    const doubleDownBlock = DOUBLE_DOWN_KEYS.map(
-      (k) => `--- ${QUESTION_TEXT[k]} ---\n${collect(k) || "(no answers)"}`,
-    ).join("\n\n");
+    const block = (qs: { key: string; label: string }[]) =>
+      qs.map((q) => `--- ${q.label} ---\n${collect(q.key) || "(no answers)"}`).join("\n\n") ||
+      "(none tagged)";
+    const bottleneckBlock = block(tagged.bottleneck);
+    const doubleDownBlock = block(tagged.doubleDown);
 
     const sys = `You analyze client onboarding intakes (${windowLabel}) for a high-ticket coaching business.
 You will receive grouped answers across ALL clients in the window. Find PATTERNS — repeated objections, common touchpoints, recurring beliefs that shifted, content types that keep showing up.

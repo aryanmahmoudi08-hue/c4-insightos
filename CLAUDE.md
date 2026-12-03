@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 92 unit test files / ~975 unit tests, and 17 integration files / ~125 tests. Business logic in `src/lib/*.ts` is generally
+There are 93 unit test files / ~990 unit tests, and 18 integration files / ~130 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -141,6 +141,11 @@ files or calling `supabaseAdmin` from a route component.
   a client built from that lead, which is what credits the closer and setter. A buyer who was
   never a lead is not invented into a client; the payment stays unassigned for an admin.
   `sale-journey.integration.test.ts` rehearses one buyer from Calendly booking to refund.
+- **Mentee onboarding questions** live in `src/lib/onboarding-questions.ts`. A workspace with no
+  `onboarding_form` row uses the built-in intake; a Typeform or Google Form connected through
+  `/api/public/onboarding-form?token=` (private link in `organizations.settings`) fills the
+  workspace's own list, which managers tag red (bottleneck) / green (double down) on the page.
+  AI intake insights read those tags, never a fixed key list.
 - **Storage**: workspace files go under `<org_id>/...` in their bucket; policies use
   `public.storage_object_org(name)` with `is_org_member` / `has_org_role`. Follow
   `20261204140000_org_scoped_file_stores.sql` for a new bucket.
