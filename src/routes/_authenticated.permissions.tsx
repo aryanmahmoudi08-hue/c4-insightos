@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { ShieldAlert } from "lucide-react";
+import { ClientWorkspacesPanel } from "@/components/client-workspaces-panel";
 
 export const Route = createFileRoute("/_authenticated/permissions")({ component: Permissions });
 
@@ -215,6 +216,8 @@ function Permissions() {
           onSave={() => save.mutate()}
           onRevert={revert}
         />
+
+        <ClientWorkspacesPanel />
       </div>
     </>
   );
