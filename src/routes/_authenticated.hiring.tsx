@@ -342,7 +342,7 @@ function Hiring() {
         const path = `${orgId}/${Date.now()}-${resumeFile.name.replace(/[^\w.-]/g, "_")}`;
         const { error: upErr } = await supabase.storage
           .from("applicant-resumes")
-          .upload(path, resumeFile);
+          .upload(path, resumeFile, { contentType: resumeFile.type || undefined });
         if (upErr) throw new Error(`Resume upload failed: ${upErr.message}`);
         resume_url = path;
       }

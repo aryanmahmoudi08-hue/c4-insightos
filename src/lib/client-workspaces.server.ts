@@ -253,6 +253,32 @@ export async function claimWorkspaceInvite(userId: string, db: Db = admin): Prom
   return true;
 }
 
+/** Stores that keep a workspace's files under <org_id>/. */
+const WORKSPACE_FILE_BUCKETS = [
+  "workspace-icons",
+  "call-contracts",
+  "win-proof",
+  "applicant-resumes",
+  "copy-swipes",
+];
+
+/** Every file under a folder, subfolders included. */
+async function filesUnder(db: Db, bucket: string, folder: string): Promise<string[]> {
+  const out: string[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await db.storage.from(bucket).list(folder, { limit: 1000, offset });
+    if (error) throw new Error(error.message);
+    const entries = (data ?? []) as Array<{ name: string; id: string | null }>;
+    for (const e of entries) {
+      const path = `${folder}/${e.name}`;
+      // Folders come back without an id.
+      if (e.id) out.push(path);
+      else out.push(...(await filesUnder(db, bucket, path)));
+    }
+    if (entries.length < 1000) return out;
+  }
+}
+
 /** What deleting this workspace would remove, for the confirmation. */
 export type WorkspaceDeletionPreview = {
   orgId: string;
@@ -336,11 +362,12 @@ export async function deleteClientWorkspace(
   if (error) throw new Error(error.message);
 
   // Files are stored under the workspace's id; best effort, the rows are gone.
-  for (const bucket of ["workspace-icons", "call-contracts"]) {
+  for (const bucket of WORKSPACE_FILE_BUCKETS) {
     try {
-      const { data } = await db.storage.from(bucket).list(orgId, { limit: 1000 });
-      const paths = (data ?? []).map((f: { name: string }) => `${orgId}/${f.name}`);
-      if (paths.length) await db.storage.from(bucket).remove(paths);
+      const paths = await filesUnder(db, bucket, orgId);
+      for (let i = 0; i < paths.length; i += 500) {
+        await db.storage.from(bucket).remove(paths.slice(i, i + 500));
+      }
     } catch {
       // a leftover file is unreachable without its workspace
     }

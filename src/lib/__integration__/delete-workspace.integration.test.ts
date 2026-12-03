@@ -89,6 +89,13 @@ describe.skipIf(!isLocal)("deleting a client workspace", () => {
         contentType: "image/png",
       });
     if (upErr) throw new Error(upErr.message);
+    // A file in a subfolder, the way CopyOS stores client photos.
+    const { error: subErr } = await admin.storage
+      .from("copy-swipes")
+      .upload(`${clientOrgId}/avatars/face.png`, new Blob([PNG], { type: "image/png" }), {
+        contentType: "image/png",
+      });
+    if (subErr) throw new Error(subErr.message);
   });
 
   afterAll(async () => {
@@ -190,6 +197,8 @@ describe.skipIf(!isLocal)("deleting a client workspace", () => {
     }
     const { data: files } = await admin.storage.from("workspace-icons").list(clientOrgId);
     expect(files ?? []).toEqual([]);
+    const { data: sub } = await admin.storage.from("copy-swipes").list(`${clientOrgId}/avatars`);
+    expect(sub ?? []).toEqual([]);
     const { data: log } = await admin
       .from("access_audit_log")
       .select("org_id, actor_user_id, action, detail")

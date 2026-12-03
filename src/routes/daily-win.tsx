@@ -75,7 +75,7 @@ function DailyWinForm() {
       if (file) {
         setUploading(true);
         const path = `${org}/${Date.now()}-${file.name.replace(/[^\w.\-]/g, "_")}`;
-        const { error } = await supabase.storage.from("win-proof").upload(path, file);
+        const { error } = await supabase.storage.from("win-proof").upload(path, file, { contentType: file.type || undefined });
         setUploading(false);
         if (error) throw new Error(`Proof upload failed: ${error.message}`);
         proof_url = path;
