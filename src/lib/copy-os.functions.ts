@@ -10,14 +10,8 @@ import {
 } from "./copy-os.server";
 
 async function orgIdFor(supabase: any, userId: string): Promise<string> {
-  const { data } = await supabase
-    .from("memberships")
-    .select("org_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (!data?.org_id) throw new Error("No workspace");
-  return data.org_id as string;
+  const { activeOrgId } = await import("./active-workspace.server");
+  return activeOrgId(supabase, userId);
 }
 
 async function loadClient(supabase: any, orgId: string, clientId: string | null | undefined) {

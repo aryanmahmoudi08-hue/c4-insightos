@@ -23,14 +23,8 @@ export const syncMetaSpendNow = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { syncMetaSpend } = await import("./meta-ads.server");
 
-    const { data: membership, error } = await supabase
-      .from("memberships")
-      .select("org_id")
-      .eq("user_id", userId)
-      .limit(1)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    const orgId = membership?.org_id as string | undefined;
+    const { activeMembership } = await import("./active-workspace.server");
+    const orgId = (await activeMembership(supabase, userId))?.org_id;
     if (!orgId) throw new Error("No workspace — access not yet approved");
 
     return syncMetaSpend({ orgId, since: data.since, until: data.until });

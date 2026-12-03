@@ -15,13 +15,8 @@ async function requirePipelineAccess(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<{ orgId: string }> {
-  const { data, error } = await supabase
-    .from("memberships")
-    .select("org_id, role")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
+  const { activeMembership } = await import("./active-workspace.server");
+  const data = await activeMembership(supabase, userId);
   if (!data) throw new Error("Forbidden: no workspace membership.");
   if (!PIPELINE_ROLES.has(data.role)) {
     throw new Error(

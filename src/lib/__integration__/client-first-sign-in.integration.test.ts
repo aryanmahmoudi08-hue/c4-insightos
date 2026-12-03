@@ -10,7 +10,12 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { adminClient, createTestWorkspace, teardownTestWorkspace, type TestWorkspace } from "./helpers";
+import {
+  adminClient,
+  createTestWorkspace,
+  teardownTestWorkspace,
+  type TestWorkspace,
+} from "./helpers";
 
 const testUrl = process.env.TEST_SUPABASE_URL ?? "";
 const anonKey = process.env.TEST_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -23,9 +28,27 @@ describe.skipIf(!isLocal)("a new client's first sign-in", () => {
   const users: string[] = [];
   let ensureWorkspaceForUser: typeof import("../workspace.server").ensureWorkspaceForUser;
   let createClientWorkspace: typeof import("../client-workspaces.server").createClientWorkspace;
+  let listMyWorkspaces: typeof import("../workspace.server").listMyWorkspaces;
+  let activeMembership: typeof import("../active-workspace.server").activeMembership;
 
   const stamp = Date.now();
   const clientEmail = `founder-${stamp}@client.example.test`;
+
+  async function seedPayment(orgId: string, cents: number) {
+    const { error } = await admin.from("payments").insert({
+      org_id: orgId,
+      amount_cents: cents,
+      currency: "USD",
+      original_amount_cents: cents,
+      original_currency: "USD",
+      fx_rate: 1,
+      fx_source: "identity",
+      status: "paid",
+      collected_at: new Date().toISOString(),
+      processor: "zelle",
+    } as never);
+    if (error) throw new Error(`seed payment: ${error.message}`);
+  }
 
   /** Sign up the way the app's form does, then sign in. */
   async function signUp(email: string): Promise<{ id: string; client: SupabaseClient }> {
@@ -46,20 +69,14 @@ describe.skipIf(!isLocal)("a new client's first sign-in", () => {
   beforeAll(async () => {
     process.env.SUPABASE_URL = testUrl;
     process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.TEST_SUPABASE_SERVICE_ROLE_KEY;
-    ({ ensureWorkspaceForUser } = await import("../workspace.server"));
+    ({ ensureWorkspaceForUser, listMyWorkspaces } = await import("../workspace.server"));
+    ({ activeMembership } = await import("../active-workspace.server"));
     ({ createClientWorkspace } = await import("../client-workspaces.server"));
 
     // Ascend's own workspace, with a payment in it the client must never see.
     ascend = await createTestWorkspace(admin, "ascend-operator");
     await admin.from("operator_orgs").insert({ org_id: ascend.orgId });
-    await admin.from("payments").insert({
-      org_id: ascend.orgId,
-      amount_cents: 999900,
-      currency: "USD",
-      status: "paid",
-      collected_at: new Date().toISOString(),
-      processor: "whop",
-    } as never);
+    await seedPayment(ascend.orgId, 999900);
 
     ({ orgId: clientOrgId } = await createClientWorkspace(
       { name: "Northside Coaching", adminEmail: clientEmail },
@@ -101,8 +118,13 @@ describe.skipIf(!isLocal)("a new client's first sign-in", () => {
   it("shows them their workspace and none of Ascend's", async () => {
     const { data: orgs } = await founder.client.from("organizations").select("id");
     expect(orgs?.map((o) => o.id)).toEqual([clientOrgId]);
+    const { count } = await admin
+      .from("payments")
+      .select("id", { count: "exact", head: true })
+      .eq("org_id", ascend.orgId);
+    expect(count).toBe(1); // there is something of Ascend's to see...
     const { data: pays } = await founder.client.from("payments").select("id");
-    expect(pays ?? []).toEqual([]);
+    expect(pays ?? []).toEqual([]); // ...and they see none of it
     const { data: invites } = await founder.client.from("workspace_invites").select("id");
     expect(invites ?? []).toEqual([]);
   });
@@ -126,12 +148,64 @@ describe.skipIf(!isLocal)("a new client's first sign-in", () => {
       _additional_roles: [],
     });
     expect(aErr).toBeNull();
-    expect(await ensureWorkspaceForUser(rep.id)).toMatchObject({ org_id: clientOrgId, role: "closer" });
+    expect(await ensureWorkspaceForUser(rep.id)).toMatchObject({
+      org_id: clientOrgId,
+      role: "closer",
+    });
   });
 
   it("doesn't let the client's admin set up workspaces of their own", async () => {
     await expect(
-      createClientWorkspace({ name: "Sneaky", adminEmail: `x-${stamp}@example.test` }, founder.id, admin),
+      createClientWorkspace(
+        { name: "Sneaky", adminEmail: `x-${stamp}@example.test` },
+        founder.id,
+        admin,
+      ),
     ).rejects.toThrow(/Only Ascend/);
+  });
+  describe("the operator, who is an owner of both", () => {
+    it("is made an owner of the client's workspace when they set it up", async () => {
+      const list = await listMyWorkspaces(ascend.userId);
+      expect(list.map((w) => [w.orgId, w.role])).toEqual([
+        [ascend.orgId, "admin"],
+        [clientOrgId, "owner"],
+      ]);
+    });
+
+    it("lands in Ascend's workspace by default, and in the client's when they switch", async () => {
+      expect((await ensureWorkspaceForUser(ascend.userId, null))?.org_id).toBe(ascend.orgId);
+      expect((await ensureWorkspaceForUser(ascend.userId, clientOrgId))?.org_id).toBe(clientOrgId);
+      // Through the request's own (RLS-scoped) client too, as server functions do.
+      expect((await activeMembership(ascend.userClient, ascend.userId, clientOrgId))?.org_id).toBe(
+        clientOrgId,
+      );
+    });
+
+    it("can't switch into a workspace they don't belong to", async () => {
+      const elsewhere = await createTestWorkspace(admin, "not-theirs");
+      try {
+        expect((await ensureWorkspaceForUser(ascend.userId, elsewhere.orgId))?.org_id).toBe(
+          ascend.orgId,
+        );
+        expect(
+          (await activeMembership(ascend.userClient, ascend.userId, elsewhere.orgId))?.org_id,
+        ).toBe(ascend.orgId);
+        // And the client can't switch into Ascend's.
+        expect((await ensureWorkspaceForUser(founder.id, ascend.orgId))?.org_id).toBe(clientOrgId);
+      } finally {
+        await teardownTestWorkspace(admin, elsewhere);
+      }
+    });
+
+    it("sees the client's data from inside it, and the client still sees none of Ascend's", async () => {
+      await seedPayment(clientOrgId, 120000);
+      const { data: fromInside } = await ascend.userClient
+        .from("payments")
+        .select("amount_cents")
+        .eq("org_id", clientOrgId);
+      expect(fromInside).toEqual([{ amount_cents: 120000 }]);
+      const { data: clientView } = await founder.client.from("payments").select("org_id");
+      expect(new Set((clientView ?? []).map((p) => p.org_id))).toEqual(new Set([clientOrgId]));
+    });
   });
 });

@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Session, User } from "@supabase/supabase-js";
 import { ensureCurrentWorkspace } from "@/lib/workspace.functions";
 import { DEV_BYPASS_ORG } from "@/lib/dev-mock-data";
+import { getActiveWorkspaceId, setActiveWorkspaceId } from "@/lib/active-workspace";
 
 type AuthCtx = { session: Session | null; user: User | null; loading: boolean; devBypass: boolean };
 const Ctx = createContext<AuthCtx>({ session: null, user: null, loading: true, devBypass: false });
@@ -65,7 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // the pattern already used correctly in use-theme.tsx / use-sidebar-collapsed.tsx.
   const [devBypass, setDevBypass] = useState(false);
   useEffect(() => {
-    if (import.meta.env.DEV && typeof window !== "undefined" && sessionStorage.getItem(DEV_BYPASS_KEY) === "1") {
+    if (
+      import.meta.env.DEV &&
+      typeof window !== "undefined" &&
+      sessionStorage.getItem(DEV_BYPASS_KEY) === "1"
+    ) {
       setDevBypass(true);
     }
   }, []);
@@ -73,11 +78,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (devBypass) return;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_e, s) => {
       setSession(s);
       qc.invalidateQueries();
     });
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setLoading(false);
+    });
     return () => subscription.unsubscribe();
   }, [qc, devBypass]);
 
@@ -86,9 +96,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [devBypass]);
 
   if (devBypass) {
-    return <Ctx.Provider value={{ session: null, user: MOCK_DEV_USER, loading: false, devBypass: true }}>{children}</Ctx.Provider>;
+    return (
+      <Ctx.Provider value={{ session: null, user: MOCK_DEV_USER, loading: false, devBypass: true }}>
+        {children}
+      </Ctx.Provider>
+    );
   }
-  return <Ctx.Provider value={{ session, user: session?.user ?? null, loading, devBypass: false }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ session, user: session?.user ?? null, loading, devBypass: false }}>
+      {children}
+    </Ctx.Provider>
+  );
 }
 
 export const useAuth = () => useContext(Ctx);
@@ -101,6 +119,14 @@ export function useCurrentOrg() {
     enabled: !!user,
     // Dev bypass never got a real Supabase session, so the real workspace server fn
     // (which requires a Bearer token) would just 401 — hand back a complete mock org instead.
-    queryFn: () => (devBypass ? Promise.resolve(DEV_BYPASS_ORG) : ensureWorkspace()),
+    queryFn: async () => {
+      if (devBypass) return DEV_BYPASS_ORG;
+      const ws = await ensureWorkspace();
+      // Keep the browser's choice in step with what the server resolved (it
+      // falls back to the oldest workspace when the stored one isn't theirs),
+      // so page queries and server functions use the same workspace.
+      if (ws && ws.org_id !== getActiveWorkspaceId()) setActiveWorkspaceId(ws.org_id);
+      return ws;
+    },
   });
 }

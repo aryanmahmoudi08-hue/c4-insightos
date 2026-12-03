@@ -4,15 +4,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 async function orgOf(supabase: unknown, userId: string): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (supabase as any)
-    .from("memberships")
-    .select("org_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data?.org_id) throw new Error("No workspace — access not yet approved");
-  return data.org_id as string;
+  const { activeOrgId } = await import("./active-workspace.server");
+  return activeOrgId(supabase, userId);
 }
 
 /** Starts Google's consent flow for the calendar Calendly writes to. Same

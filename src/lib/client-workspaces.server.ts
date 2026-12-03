@@ -97,7 +97,8 @@ export async function listClientWorkspaces(
 }
 
 /**
- * A new client workspace and the invite for its owner. With `orgId`,
+ * A new client workspace (with the operator who made it as an owner, beside
+ * the client) and the invite for the client's owner. With `orgId`,
  * re-invites an existing client workspace (e.g. the first email was wrong)
  * instead of creating another.
  */
@@ -170,6 +171,15 @@ export async function createClientWorkspace(
       .single();
     if (error) throw new Error(error.message);
     orgId = (org as { id: string }).id;
+    // Whoever at Ascend sets it up is an owner too, so they can switch into
+    // it (sidebar → workspace) to set it up and support the client.
+    const { error: mErr } = await db
+      .from("memberships")
+      .insert({ org_id: orgId, user_id: userId, role: "owner" });
+    if (mErr) {
+      await db.from("organizations").delete().eq("id", orgId);
+      throw new Error(mErr.message);
+    }
   }
 
   const { data: invite, error: iErr } = await db

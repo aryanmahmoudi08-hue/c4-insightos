@@ -51,6 +51,9 @@ import {
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg, disableDevBypass } from "@/hooks/use-auth";
+import { useServerFn } from "@tanstack/react-start";
+import { listMyWorkspacesFn } from "@/lib/workspace.functions";
+import { setActiveWorkspaceId } from "@/lib/active-workspace";
 import { useRole } from "@/hooks/use-role";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
 import { useDemoMode } from "@/hooks/use-demo-mode";
@@ -64,6 +67,7 @@ import {
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import {
   Select,
@@ -230,6 +234,35 @@ export function AppSidebar() {
   const { theme, toggle } = useTheme();
   const { collapsed, toggle: toggleCollapsed } = useSidebarCollapsed();
   const { user, devBypass } = useAuth();
+  // Operators belong to Ascend's workspace and every client's; everyone
+  // else has one and never sees the switcher.
+  const listMine = useServerFn(listMyWorkspacesFn);
+  const { data: myWorkspaces = [] } = useQuery({
+    queryKey: ["my-workspaces", user?.id, devBypass],
+    enabled: !!user,
+    staleTime: 60_000,
+    queryFn: () =>
+      devBypass
+        ? Promise.resolve([
+            {
+              orgId: org?.org_id ?? "dev-org",
+              name: org?.organizations?.name ?? "Dev Workspace",
+              role: "owner",
+            },
+            { orgId: "preview-client", name: "Northside Coaching (preview)", role: "owner" },
+          ])
+        : listMine(),
+  });
+  const switchWorkspace = (orgId: string) => {
+    if (orgId === org?.org_id) return;
+    if (devBypass) {
+      toast.info("Preview only: switching needs a real sign-in.");
+      return;
+    }
+    setActiveWorkspaceId(orgId);
+    // A full load, so nothing from the last workspace stays on screen.
+    window.location.assign("/home");
+  };
   const orgId = (org as { org_id?: string } | undefined)?.org_id;
 
   // Sidebar footer identity (spec: full name, role, and the workspace's
@@ -556,9 +589,38 @@ export function AppSidebar() {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-64">
-                <DropdownMenuLabel className="text-xs text-muted-foreground">
-                  {org?.organizations?.name ?? "Workspace"}
-                </DropdownMenuLabel>
+                {myWorkspaces.length > 1 ? (
+                  <>
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">
+                      Switch workspace
+                    </DropdownMenuLabel>
+                    {myWorkspaces.map((w) => {
+                      const current = w.orgId === org?.org_id;
+                      return (
+                        <DropdownMenuItem
+                          key={w.orgId}
+                          onSelect={() => switchWorkspace(w.orgId)}
+                          className="gap-2"
+                        >
+                          <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-muted text-[11px] font-semibold">
+                            {w.name.charAt(0).toUpperCase()}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px]">{w.name}</span>
+                            <span className="block text-2xs capitalize text-muted-foreground">
+                              {w.role.replace(/_/g, " ")}
+                            </span>
+                          </span>
+                          {current && <Check className="h-3.5 w-3.5 text-primary" />}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </>
+                ) : (
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">
+                    {org?.organizations?.name ?? "Workspace"}
+                  </DropdownMenuLabel>
+                )}
                 {isAdmin && !devBypass && (
                   <>
                     <DropdownMenuSeparator />
@@ -659,6 +721,7 @@ export function AppSidebar() {
               // Dev Bypass is read once on mount, so it must be cleared before
               // the hard navigation or it re-authenticates immediately.
               if (devBypass) disableDevBypass();
+              setActiveWorkspaceId(null);
               await supabase.auth.signOut();
               window.location.href = "/welcome";
             }}

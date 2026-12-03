@@ -48,13 +48,8 @@ export const analyzeDailyWinsFn = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ days: z.number().int().min(1).max(365).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context as never as { supabase: any; userId: string };
-    const { data: mem } = await supabase
-      .from("memberships")
-      .select("org_id")
-      .eq("user_id", userId)
-      .limit(1)
-      .maybeSingle();
-    if (!mem?.org_id) throw new Error("No workspace");
+    const { activeOrgId } = await import("./active-workspace.server");
+    const mem = { org_id: await activeOrgId(supabase, userId) };
     const days = data.days ?? 30;
     const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
     const { data: rows } = await supabase

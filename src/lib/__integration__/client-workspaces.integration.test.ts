@@ -88,7 +88,8 @@ describe("client workspaces", () => {
     expect(await claimWorkspaceInvite(userId, admin)).toBe(false);
     const list = await listClientWorkspaces(operator.userId, admin);
     const row = list.rows.find((x) => x.orgId === r.orgId);
-    expect(row).toMatchObject({ state: "joined", members: 1, email: clientEmail });
+    // The client's owner and the operator who set it up.
+    expect(row).toMatchObject({ state: "joined", members: 2, email: clientEmail });
 
     // Someone already in a workspace can't be invited into another.
     await expect(

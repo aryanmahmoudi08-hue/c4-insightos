@@ -24,14 +24,8 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
       );
     }
 
-    const { data: membership, error: membershipError } = await supabase
-      .from("memberships")
-      .select("org_id")
-      .eq("user_id", userId)
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) throw new Error(membershipError.message);
-    const orgId = membership?.org_id as string | undefined;
+    const { activeMembership } = await import("./active-workspace.server");
+    const orgId = (await activeMembership(supabase, userId))?.org_id;
     if (!orgId) throw new Error("No workspace — access not yet approved");
 
     const request = getRequest();

@@ -29,13 +29,19 @@ export const Route = createFileRoute("/_authenticated/copy")({
 
 function useClients() {
   const { devBypass } = useAuth();
+  const { data: org } = useCurrentOrg();
+  const orgId = (org as { org_id?: string } | undefined)?.org_id;
   return useQuery({
-    queryKey: ["copy_clients", devBypass],
+    queryKey: ["copy_clients", orgId, devBypass],
+    enabled: devBypass || !!orgId,
     queryFn: async (): Promise<Record<string, unknown>[]> => {
       if (devBypass) return [mockClientDNA()];
+      // Scoped to the workspace on screen: someone in several workspaces
+      // can read all of their rows, and this tab shows the newest one.
       const { data, error } = await supabase
         .from("copy_clients")
         .select("*")
+        .eq("org_id", orgId!)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -905,6 +911,8 @@ function ClientAvatar({ path, onPick }: { path: string | null; onPick: (f: File)
 function ClientsTab() {
   const qc = useQueryClient();
   const { devBypass } = useAuth();
+  const { data: org } = useCurrentOrg();
+  const orgId = (org as { org_id?: string } | undefined)?.org_id;
   const { data: clients = [], isLoading } = useClients();
   const [form, setForm] = useState<Record<string, unknown> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -971,16 +979,11 @@ function ClientsTab() {
     if (f.id) {
       ({ error } = await table.update(payload).eq("id", f.id as string));
     } else {
-      const { data: m } = await supabase
-        .from("memberships")
-        .select("org_id")
-        .limit(1)
-        .maybeSingle();
-      if (!m?.org_id) {
+      if (!orgId) {
         setSaving(false);
         return toast.error("No workspace");
       }
-      ({ error } = await table.insert({ ...payload, org_id: m.org_id }));
+      ({ error } = await table.insert({ ...payload, org_id: orgId }));
     }
     setSaving(false);
     if (error) return toast.error(error.message);
@@ -989,10 +992,9 @@ function ClientsTab() {
   };
 
   const pickAvatar = async (file: File) => {
-    const { data: m } = await supabase.from("memberships").select("org_id").limit(1).maybeSingle();
-    if (!m?.org_id) return toast.error("No workspace");
+    if (!orgId) return toast.error("No workspace");
     const ext = file.name.split(".").pop() || "png";
-    const path = `${m.org_id}/avatars/${crypto.randomUUID()}.${ext}`;
+    const path = `${orgId}/avatars/${crypto.randomUUID()}.${ext}`;
     const { error } = await supabase.storage
       .from("copy-swipes")
       .upload(path, file, { contentType: file.type });

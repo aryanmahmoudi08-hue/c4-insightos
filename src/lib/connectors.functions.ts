@@ -237,14 +237,9 @@ async function verifyZapierWebhook(webhookUrl: string) {
 }
 
 async function getOrgId(supabase: SupabaseClient<Database>, userId: string) {
-  const { data, error } = await supabase
-    .from("memberships")
-    .select("org_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (data?.org_id) return data.org_id as string;
+  const { activeMembership } = await import("./active-workspace.server");
+  const data = await activeMembership(supabase, userId);
+  if (data?.org_id) return data.org_id;
   const workspace = await ensureWorkspaceForUser(userId);
   if (!workspace) throw new Error("No workspace — access not yet approved");
   return workspace.org_id;

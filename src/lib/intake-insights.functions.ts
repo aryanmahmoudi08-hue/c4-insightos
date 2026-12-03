@@ -110,13 +110,8 @@ export const analyzeIntakesAggregate = createServerFn({ method: "POST" })
   .inputValidator((input: { days?: number; from?: string; to?: string }) => input ?? {})
   .handler(async ({ data, context }): Promise<IntakeInsightsResult> => {
     const { supabase, userId } = context;
-    const { data: m } = await supabase
-      .from("memberships")
-      .select("org_id")
-      .eq("user_id", userId)
-      .limit(1)
-      .maybeSingle();
-    if (!m) throw new Error("No workspace");
+    const { activeOrgId } = await import("./active-workspace.server");
+    const m = { org_id: await activeOrgId(supabase, userId) };
 
     let fromISO: string;
     let toISO: string;

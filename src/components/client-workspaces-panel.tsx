@@ -7,6 +7,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { listMyWorkspacesFn } from "@/lib/workspace.functions";
+import { setActiveWorkspaceId } from "@/lib/active-workspace";
 import {
   cancelWorkspaceInviteFn,
   createClientWorkspaceFn,
@@ -65,6 +67,17 @@ export function ClientWorkspacesPanel() {
   const list = useServerFn(listClientWorkspacesFn);
   const create = useServerFn(createClientWorkspaceFn);
   const cancel = useServerFn(cancelWorkspaceInviteFn);
+  const listMine = useServerFn(listMyWorkspacesFn);
+  // Workspaces this operator can open (they're an owner of the ones they set up).
+  const mine = useQuery({
+    queryKey: ["my-workspaces-ids", devBypass],
+    enabled: !devBypass,
+    queryFn: async () => new Set((await listMine()).map((w) => w.orgId)),
+  });
+  const open = (orgId: string) => {
+    setActiveWorkspaceId(orgId);
+    window.location.assign("/home");
+  };
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [reinvite, setReinvite] = useState<ClientWorkspaceRow | null>(null);
@@ -122,6 +135,14 @@ export function ClientWorkspacesPanel() {
     if (r.state === "cancelled") reinviteRow.add(r.inviteId);
   }
 
+  // One Open button per workspace, on its newest invite row.
+  const openShown = new Set<string>();
+  const seenOpen = (orgId: string) => {
+    if (openShown.has(orgId)) return false;
+    openShown.add(orgId);
+    return true;
+  };
+
   return (
     <section className="metric-card overflow-hidden" aria-label="Client workspaces">
       <div className="border-b border-border px-4 py-3">
@@ -131,7 +152,8 @@ export function ClientWorkspacesPanel() {
         <p className="mt-0.5 text-xs text-muted-foreground">
           Set up a workspace for a new client and name its owner. When they sign in with that exact
           email (Google or password), they become its owner: they approve their own team and
-          payments. Only Ascend's owners and admins see this.
+          payments. You're an owner too: open it here, or switch from the workspace menu in the
+          sidebar. Only Ascend's owners and admins see this.
         </p>
       </div>
 
@@ -218,7 +240,12 @@ export function ClientWorkspacesPanel() {
                     </span>
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{r.members}</td>
-                  <td className="px-4 py-2.5 text-right">
+                  <td className="space-x-1 whitespace-nowrap px-4 py-2.5 text-right">
+                    {mine.data?.has(r.orgId) && seenOpen(r.orgId) && (
+                      <Button size="sm" variant="outline" onClick={() => open(r.orgId)}>
+                        Open
+                      </Button>
+                    )}
                     {r.state === "waiting" && (
                       <Button
                         size="sm"

@@ -106,6 +106,14 @@ files or calling `supabaseAdmin` from a route component.
   `approve_membership_request`). The *first* member of a brand-new database is a bootstrap
   exception: approval requires an existing admin, so that row has to be inserted by hand.
   `useRole()` (`src/hooks/use-role.tsx`) derives `isAdmin` / `canManage` / `canEdit` from the role.
+- **A person can belong to several workspaces** (Ascend's operators are owners of every client
+  workspace they set up). The browser keeps the picked one (`src/lib/active-workspace.ts`) and
+  `attachActiveWorkspace` sends it as the `x-ascendos-workspace` header on every server fn call.
+  Server code must get "the caller's workspace" from `activeOrgId` / `activeMembership`
+  (`active-workspace.server.ts`), which only honours a workspace the caller belongs to and
+  otherwise falls back to their oldest. **Never** resolve it with
+  `memberships ... eq("user_id") .limit(1)`, and never query a table from a page without
+  `.eq("org_id", orgId)` (or a parent id): RLS lets a multi-workspace user read all of them.
 - `src/lib/permissions.ts` is the access-control catalogue: it enumerates every sidebar
   "resource" with what View/Edit means for it, the seven `ROLES`
   (admin/sales_manager/growth_ops/setter/inbound_dialer/closer/viewer), and

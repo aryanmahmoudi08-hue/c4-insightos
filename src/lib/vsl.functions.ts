@@ -58,14 +58,8 @@ const KIND_TO_CATEGORY: Record<VslKind, VslCategory> = {
 };
 
 async function getOrgId(supabase: SupabaseClient<Database>, userId: string): Promise<string> {
-  const { data } = await supabase
-    .from("memberships")
-    .select("org_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (!data?.org_id) throw new Error("No workspace");
-  return data.org_id as string;
+  const { activeOrgId } = await import("./active-workspace.server");
+  return activeOrgId(supabase, userId);
 }
 
 export const listVsls = createServerFn({ method: "GET" })
