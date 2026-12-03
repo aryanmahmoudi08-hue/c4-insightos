@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentOrg } from "@/hooks/use-auth";
 import { avatarNameKey } from "@/lib/avatar-url";
+import { avatarBucketFor } from "@/lib/profile-photo";
 
 /**
  * Display name -> signed avatar URL, for everyone in the current workspace.
@@ -63,17 +64,25 @@ export function useOrgAvatars() {
       const paths = [...byPath.keys()];
       if (paths.length === 0) return new Map();
 
-      const { data: signed, error: signErr } = await supabase.storage
-        .from("applicant-photos")
-        .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
-      // A failure here means no faces, not a broken page — every caller falls
-      // back to initials, which is what they rendered before this existed.
-      if (signErr) return new Map();
-
+      // Photos people uploaded themselves and photos carried over from their
+      // access request live in different buckets (profile-photo.ts).
+      const byBucket = new Map<string, string[]>();
+      for (const path of paths) {
+        const bucket = avatarBucketFor(path);
+        byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), path]);
+      }
       const out = new Map<string, string>();
-      for (const entry of signed ?? []) {
-        if (!entry.signedUrl || entry.error) continue;
-        for (const name of byPath.get(entry.path ?? "") ?? []) out.set(name, entry.signedUrl);
+      for (const [bucket, group] of byBucket) {
+        const { data: signed, error: signErr } = await supabase.storage
+          .from(bucket)
+          .createSignedUrls(group, SIGNED_URL_TTL_SECONDS);
+        // A failure here means no faces, not a broken page — every caller falls
+        // back to initials, which is what they rendered before this existed.
+        if (signErr) continue;
+        for (const entry of signed ?? []) {
+          if (!entry.signedUrl || entry.error) continue;
+          for (const name of byPath.get(entry.path ?? "") ?? []) out.set(name, entry.signedUrl);
+        }
       }
       return out;
     },

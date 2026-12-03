@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { TopBar } from "@/components/app-sidebar";
+import { ProfilePhotoSection } from "@/components/profile-photo-section";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
 import { useRole } from "@/hooks/use-role";
 import { useTheme } from "@/hooks/use-theme";
@@ -94,8 +95,12 @@ function Settings() {
 
   return (
     <>
-      <TopBar title="Settings" subtitle="Appearance, workspace and access" />
+      <TopBar title="Settings" subtitle="Your profile, appearance, workspace and access" />
       <div className="mx-auto max-w-3xl space-y-4 p-6">
+        <Section title="Your profile" description="How you appear to your team.">
+          <ProfilePhotoSection />
+        </Section>
+
         <Section
           title="Appearance"
           description="Dark is the default. Black, white, and a violet → pink → light-blue spectrum that encodes funnel temperature (cold → hot) in data only — never decoration or UI chrome."

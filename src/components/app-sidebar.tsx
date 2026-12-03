@@ -57,6 +57,7 @@ import { listMyWorkspacesFn } from "@/lib/workspace.functions";
 import { setActiveWorkspaceId } from "@/lib/active-workspace";
 import { WorkspaceIcon, WorkspaceIconDialog } from "@/components/workspace-icon-dialog";
 import { useRole } from "@/hooks/use-role";
+import { useMyProfile } from "@/hooks/use-my-profile";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
 import { useDemoMode } from "@/hooks/use-demo-mode";
 import { ROLE_LABELS, PATH_TO_RESOURCE, type ManagedRole } from "@/lib/permissions";
@@ -261,6 +262,7 @@ export function AppSidebar() {
           ])
         : listMine(),
   });
+  const { data: me } = useMyProfile();
   const currentIconUrl = myWorkspaces.find((w) => w.orgId === org?.org_id)?.iconUrl ?? null;
   const [iconDialogOpen, setIconDialogOpen] = useState(false);
   const switchWorkspace = (orgId: string) => {
@@ -718,7 +720,7 @@ export function AppSidebar() {
               to="/settings"
               className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 hover:bg-sidebar-accent/60"
             >
-              <AvatarInitials name={identity.displayName} size="sm" />
+              <AvatarInitials name={identity.displayName} photoUrl={me?.photoUrl} size="sm" />
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-medium">{identity.displayName}</div>
                 <div className="truncate text-2xs text-muted-foreground">{roleLabel}</div>
@@ -798,6 +800,7 @@ export function TopBar({
 }) {
   const { range, setRange } = useDateRange();
   const { user } = useAuth();
+  const { data: me } = useMyProfile();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const identity = hero ? pageIdentityFor(pathname) : null;
   return (
@@ -847,7 +850,11 @@ export function TopBar({
             {/* The signed-in identity belongs in the top bar, not only at the
               foot of an expanded sidebar that is collapsed most of the time. */}
             <Link to="/settings" aria-label="Account" className="hidden shrink-0 sm:block">
-              <AvatarInitials name={user?.email ?? "?"} size="sm" />
+              <AvatarInitials
+                name={me?.displayName ?? user?.email ?? "?"}
+                photoUrl={me?.photoUrl}
+                size="sm"
+              />
             </Link>
           </div>
         </div>
