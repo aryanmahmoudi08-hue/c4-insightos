@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Building2, Plus } from "lucide-react";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,7 @@ import {
   listClientWorkspacesFn,
 } from "@/lib/client-workspaces.functions";
 import type { ClientWorkspaceRow } from "@/lib/client-workspaces";
+import { DeleteWorkspaceDialog } from "@/components/delete-workspace-dialog";
 import { cn } from "@/lib/utils";
 
 /** Preview rows: shaped like the real list, clearly not anyone's clients. */
@@ -63,6 +64,7 @@ const STATE_TONE = {
  */
 export function ClientWorkspacesPanel() {
   const { devBypass } = useAuth();
+  const { data: currentOrg } = useCurrentOrg();
   const qc = useQueryClient();
   const list = useServerFn(listClientWorkspacesFn);
   const create = useServerFn(createClientWorkspaceFn);
@@ -81,6 +83,7 @@ export function ClientWorkspacesPanel() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [reinvite, setReinvite] = useState<ClientWorkspaceRow | null>(null);
+  const [deleting, setDeleting] = useState<ClientWorkspaceRow | null>(null);
 
   const q = useQuery({
     queryKey: ["client-workspaces", devBypass],
@@ -135,13 +138,16 @@ export function ClientWorkspacesPanel() {
     if (r.state === "cancelled") reinviteRow.add(r.inviteId);
   }
 
-  // One Open button per workspace, on its newest invite row.
-  const openShown = new Set<string>();
-  const seenOpen = (orgId: string) => {
-    if (openShown.has(orgId)) return false;
-    openShown.add(orgId);
-    return true;
-  };
+  // Open and Delete appear once per workspace, on its newest invite row.
+  const newestRow = new Set<string>();
+  const seenOrg = new Set<string>();
+  for (const r of rows) {
+    if (seenOrg.has(r.orgId)) continue;
+    seenOrg.add(r.orgId);
+    newestRow.add(r.inviteId);
+  }
+  const canOpen = (r: ClientWorkspaceRow) =>
+    newestRow.has(r.inviteId) && (devBypass || !!mine.data?.has(r.orgId));
 
   return (
     <section className="metric-card overflow-hidden" aria-label="Client workspaces">
@@ -241,7 +247,7 @@ export function ClientWorkspacesPanel() {
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{r.members}</td>
                   <td className="space-x-1 whitespace-nowrap px-4 py-2.5 text-right">
-                    {mine.data?.has(r.orgId) && seenOpen(r.orgId) && (
+                    {canOpen(r) && (
                       <Button size="sm" variant="outline" onClick={() => open(r.orgId)}>
                         Open
                       </Button>
@@ -268,6 +274,16 @@ export function ClientWorkspacesPanel() {
                         Invite someone else
                       </Button>
                     )}
+                    {canOpen(r) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => setDeleting(r)}
+                      >
+                        Delete
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -275,6 +291,22 @@ export function ClientWorkspacesPanel() {
           </table>
         </div>
       )}
+      <DeleteWorkspaceDialog
+        workspace={deleting}
+        preview={devBypass}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          // Deleted the one on screen: start over in a workspace that exists.
+          if (deleting?.orgId === currentOrg?.org_id) {
+            window.location.assign("/home");
+            return;
+          }
+          setDeleting(null);
+          refresh();
+          qc.invalidateQueries({ queryKey: ["my-workspaces"] });
+          qc.invalidateQueries({ queryKey: ["my-workspaces-ids"] });
+        }}
+      />
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   inviteState,
+  nameMatches,
   normalizeInviteEmail,
   workspaceSlug,
   type ClientWorkspaceRow,
@@ -250,4 +251,122 @@ export async function claimWorkspaceInvite(userId: string, db: Db = admin): Prom
     return false;
   }
   return true;
+}
+
+/** What deleting this workspace would remove, for the confirmation. */
+export type WorkspaceDeletionPreview = {
+  orgId: string;
+  name: string;
+  members: number;
+  leads: number;
+  calls: number;
+  payments: number;
+};
+
+/**
+ * The checks every delete goes through: the caller is one of Ascend's
+ * operators, an owner of this workspace, and it isn't Ascend's own.
+ */
+async function deletableWorkspace(orgId: string, userId: string, db: Db) {
+  await requireOperator(userId, db);
+  const { data: org, error } = await db
+    .from("organizations")
+    .select("id, name")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!org) throw new Error("That workspace doesn't exist.");
+  const { data: own, error: mErr } = await db
+    .from("memberships")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("user_id", userId)
+    .eq("role", "owner")
+    .limit(1);
+  if (mErr) throw new Error(mErr.message);
+  if (!(own ?? []).length) throw new Error("Only an owner of that workspace can delete it.");
+  const { data: op, error: oErr } = await db
+    .from("operator_orgs")
+    .select("org_id")
+    .eq("org_id", orgId)
+    .limit(1);
+  if (oErr) throw new Error(oErr.message);
+  if ((op ?? []).length) throw new Error("Ascend's own workspace can't be deleted.");
+  return org as { id: string; name: string };
+}
+
+async function countIn(db: Db, table: string, orgId: string): Promise<number> {
+  const { count, error } = await db
+    .from(table)
+    .select("id", { count: "exact", head: true })
+    .eq("org_id", orgId);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+export async function previewWorkspaceDeletion(
+  orgId: string,
+  userId: string,
+  db: Db = admin,
+): Promise<WorkspaceDeletionPreview> {
+  const org = await deletableWorkspace(orgId, userId, db);
+  const [members, leads, calls, payments] = await Promise.all(
+    ["memberships", "leads", "calls", "payments"].map((t) => countIn(db, t, orgId)),
+  );
+  return { orgId, name: org.name, members, leads, calls, payments };
+}
+
+/**
+ * Deletes a client workspace and everything in it, for good. The caller
+ * must be an operator and an owner of it, and must have typed its name.
+ * Logged in the operator's own workspace, since the deleted one's log goes
+ * with it.
+ */
+export async function deleteClientWorkspace(
+  orgId: string,
+  confirmName: string,
+  userId: string,
+  db: Db = admin,
+): Promise<{ ok: true }> {
+  const before = await previewWorkspaceDeletion(orgId, userId, db);
+  if (!nameMatches(confirmName, before.name)) {
+    throw new Error(`Type the workspace's name, ${before.name}, to delete it.`);
+  }
+  const { error } = await db.rpc("delete_workspace", { _org_id: orgId });
+  if (error) throw new Error(error.message);
+
+  // Files are stored under the workspace's id; best effort, the rows are gone.
+  for (const bucket of ["workspace-icons", "call-contracts"]) {
+    try {
+      const { data } = await db.storage.from(bucket).list(orgId, { limit: 1000 });
+      const paths = (data ?? []).map((f: { name: string }) => `${orgId}/${f.name}`);
+      if (paths.length) await db.storage.from(bucket).remove(paths);
+    } catch {
+      // a leftover file is unreachable without its workspace
+    }
+  }
+
+  const { data: ops } = await db.from("operator_orgs").select("org_id");
+  const { data: home } = await db
+    .from("memberships")
+    .select("org_id")
+    .eq("user_id", userId)
+    .in(
+      "org_id",
+      (ops ?? []).map((o: { org_id: string }) => o.org_id),
+    )
+    .in("role", ["owner", "admin"])
+    .order("created_at")
+    .limit(1);
+  const logOrg = (home ?? [])[0]?.org_id;
+  if (logOrg) {
+    const { orgId: _id, ...counts } = before;
+    await db.from("access_audit_log").insert({
+      org_id: logOrg,
+      actor_user_id: userId,
+      action: "workspace_deleted",
+      detail: { deleted_org_id: orgId, ...counts },
+    });
+  }
+  return { ok: true };
 }

@@ -30,3 +30,19 @@ export const cancelWorkspaceInviteFn = createServerFn({ method: "POST" })
     const { cancelWorkspaceInvite } = await import("./client-workspaces.server");
     return cancelWorkspaceInvite(data.inviteId, context.userId);
   });
+
+export const previewWorkspaceDeletionFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ orgId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const { previewWorkspaceDeletion } = await import("./client-workspaces.server");
+    return previewWorkspaceDeletion(data.orgId, context.userId);
+  });
+
+export const deleteClientWorkspaceFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ orgId: z.string().uuid(), confirmName: z.string().max(200) }))
+  .handler(async ({ data, context }) => {
+    const { deleteClientWorkspace } = await import("./client-workspaces.server");
+    return deleteClientWorkspace(data.orgId, data.confirmName, context.userId);
+  });

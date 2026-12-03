@@ -48,3 +48,12 @@ export type ClientWorkspaceRow = {
   claimedAt: string | null;
   members: number;
 };
+
+/**
+ * Whether what was typed to confirm a delete is the workspace's name.
+ * Spacing and case don't matter; an empty box never matches.
+ */
+export function nameMatches(typed: string, name: string): boolean {
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  return norm(typed) !== "" && norm(typed) === norm(name);
+}

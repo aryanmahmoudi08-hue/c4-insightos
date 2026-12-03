@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inviteState, normalizeInviteEmail, workspaceSlug } from "./client-workspaces";
+import { inviteState, nameMatches, normalizeInviteEmail, workspaceSlug } from "./client-workspaces";
 
 describe("client workspace helpers", () => {
   it("normalizes invite emails and rejects non-emails", () => {
@@ -19,5 +19,17 @@ describe("client workspace helpers", () => {
     expect(inviteState({ claimed_at: null, revoked_at: null })).toBe("waiting");
     expect(inviteState({ claimed_at: "2026-12-02", revoked_at: null })).toBe("joined");
     expect(inviteState({ claimed_at: null, revoked_at: "2026-12-02" })).toBe("cancelled");
+  });
+});
+
+describe("confirming a workspace delete", () => {
+  it("matches the name however it's spaced or capitalised", () => {
+    expect(nameMatches("Northside Coaching", "Northside Coaching")).toBe(true);
+    expect(nameMatches("  northside   coaching ", "Northside Coaching")).toBe(true);
+  });
+  it("never matches an empty box or a different name", () => {
+    expect(nameMatches("", "")).toBe(false);
+    expect(nameMatches("   ", "Northside Coaching")).toBe(false);
+    expect(nameMatches("Northside", "Northside Coaching")).toBe(false);
   });
 });
