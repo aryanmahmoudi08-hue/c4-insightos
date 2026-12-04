@@ -2,14 +2,16 @@
  * Who owns a lead a DM setter brought in — pure rules, no database.
  *
  * A lead is a DM setter's when either:
- *   - it applied through their tracked link: utm_medium=dm and
- *     utm_content=dm-<name> (the site keeps these 30 days, DM winning), or
+ *   - it applied through their tracked link: utm_medium=dm, with the setter
+ *     in utm_term (a Link builder rep tag) or utm_content=dm-<name> (older
+ *     hand-made links). The site keeps these 30 days, DM winning. Or
  *   - it matches a claim the setter logged when they sent the link.
  *
  * Claims match on the strongest identifier both sides have: email, then
  * phone, then social handle, then full name. A name match alone only counts
  * when it is the full name (first and last), so two "Mike"s never collide.
  */
+import { tagIdPrefix } from "./rep-links";
 
 export type DmClaimLike = {
   id: string;
@@ -81,6 +83,45 @@ export function memberForTag<
   if (hits.length <= 1) return hits[0] ?? null;
   // Two reps with the same first name: prefer the DM setter.
   return hits.find((m) => (m.role ?? "").includes("setter")) ?? hits[0];
+}
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * The setter a DM link names, if it names one:
+ *   - a Link builder link carries the rep's tag in utm_term,
+ *     "<first-name>-<first 6 of their user id>", matched on the id part;
+ *   - an older hand-made link carries "dm-<name>" in utm_content.
+ * `member` is null when the tag names nobody on the roster; `name` is then
+ * read off the tag itself. Null when the link names no setter at all.
+ */
+export function setterFromLink<
+  T extends {
+    name: string;
+    role?: string | null;
+    active?: boolean | null;
+    user_id?: string | null;
+  },
+>(
+  link: { repTag?: string | null; contentTag?: string | null },
+  members: T[],
+): { member: T | null; name: string | null } | null {
+  const prefix = tagIdPrefix(link.repTag);
+  if (prefix) {
+    const hits = members.filter((m) =>
+      (m.user_id ?? "").replace(/-/g, "").toLowerCase().startsWith(prefix),
+    );
+    const member = hits.find((m) => m.active !== false) ?? hits[0] ?? null;
+    const first = (link.repTag ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/-[0-9a-f]{6}$/, "");
+    return { member, name: member?.name ?? (first && first !== "rep" ? capitalize(first) : null) };
+  }
+  const tag = tagName(link.contentTag);
+  if (!tag) return null;
+  const member = memberForTag(tag, members);
+  return { member, name: member?.name ?? capitalize(tag) };
 }
 
 /** The claim this lead matches, strongest identifier first; newest claim wins a tie. */

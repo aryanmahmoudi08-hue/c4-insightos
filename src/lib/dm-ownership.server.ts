@@ -10,12 +10,11 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   CLAIM_WINDOW_DAYS,
   matchClaim,
-  memberForTag,
   normEmail,
   normFullName,
   normHandle,
   normPhone,
-  tagName,
+  setterFromLink,
   type DmClaimLike,
   type LeadIdentity,
 } from "./dm-ownership";
@@ -69,7 +68,12 @@ async function stamp(
 export async function applyDmOwnership(
   orgId: string,
   leadId: string | null,
-  input: LeadIdentity & { sourceMedium: string | null; contentTag: string | null },
+  input: LeadIdentity & {
+    sourceMedium: string | null;
+    contentTag: string | null;
+    /** utm_term: the Link builder's rep tag. */
+    repTag?: string | null;
+  },
 ): Promise<DmOwnership | null> {
   if (!leadId) return null;
   try {
@@ -88,12 +92,17 @@ export async function applyDmOwnership(
     }
 
     // 1. Their tracked link.
-    if ((input.sourceMedium ?? "").toLowerCase() === "dm") {
-      const tag = tagName(input.contentTag);
-      const member = tag ? memberForTag(tag, await roster(orgId)) : null;
-      const name = member?.name ?? (tag ? tag[0].toUpperCase() + tag.slice(1) : null);
-      await stamp(orgId, leadId, "link", member, name);
-      return { via: "link", setterName: name, memberId: member?.id ?? null };
+    const viaDmLink = (input.sourceMedium ?? "").toLowerCase() === "dm";
+    if (viaDmLink) {
+      const fromLink = setterFromLink(
+        { repTag: input.repTag, contentTag: input.contentTag },
+        await roster(orgId),
+      );
+      if (fromLink) {
+        await stamp(orgId, leadId, "link", fromLink.member, fromLink.name);
+        return { via: "link", setterName: fromLink.name, memberId: fromLink.member?.id ?? null };
+      }
+      // A DM link that names no setter: a claim may still say whose it is.
     }
 
     // 2. A claim the setter logged.
@@ -108,7 +117,12 @@ export async function applyDmOwnership(
       .gte("created_at", since)
       .limit(500);
     const hit = matchClaim(input, (claims ?? []) as DmClaimLike[]);
-    if (!hit) return null;
+    if (!hit) {
+      if (!viaDmLink) return null;
+      // Still a DM lead (dialers leave it alone), setter unknown.
+      await stamp(orgId, leadId, "link", null, null);
+      return { via: "link", setterName: null, memberId: null };
+    }
     const member = hit.claim.setter_member_id
       ? ((await roster(orgId)).find((m) => m.id === hit.claim.setter_member_id) ?? null)
       : null;

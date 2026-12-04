@@ -4,6 +4,7 @@ import {
   memberForTag,
   normHandle,
   normPhone,
+  setterFromLink,
   tagName,
   type DmClaimLike,
 } from "./dm-ownership";
@@ -54,6 +55,38 @@ describe("memberForTag", () => {
     expect(memberForTag("maya", roster)?.name).toBe("Maya");
     expect(memberForTag("jordanlee", roster)?.name).toBe("Jordan Lee");
     expect(memberForTag("sam", roster)).toBeNull();
+  });
+});
+
+describe("setterFromLink", () => {
+  const roster = [
+    { name: "Jordan Lee", role: "dm_setter", user_id: "3f9a1c00-1111-2222-3333-444455556666" },
+    { name: "Maya Cruz", role: "dm_setter", user_id: "e6870b00-aaaa-bbbb-cccc-ddddeeeeffff" },
+    { name: "Sam", role: "closer", user_id: null },
+  ];
+  it("reads a Link builder rep tag (utm_term) by its user-id part", () => {
+    const r = setterFromLink({ repTag: "jordan-3f9a1c", contentTag: "story-reply" }, roster);
+    expect(r?.member?.name).toBe("Jordan Lee");
+    // The name in the tag doesn't matter, so a renamed rep keeps credit.
+    expect(setterFromLink({ repTag: "mayac-e6870b" }, roster)?.member?.name).toBe("Maya Cruz");
+  });
+  it("keeps the tag's name when the rep isn't on the roster", () => {
+    expect(setterFromLink({ repTag: "erika-abcdef" }, roster)).toEqual({
+      member: null,
+      name: "Erika",
+    });
+  });
+  it("still reads the older dm-<name> content tag", () => {
+    expect(setterFromLink({ contentTag: "dm-maya" }, roster)?.member?.name).toBe("Maya Cruz");
+  });
+  it("prefers the rep tag over a content tag", () => {
+    expect(
+      setterFromLink({ repTag: "jordan-3f9a1c", contentTag: "dm-maya" }, roster)?.member?.name,
+    ).toBe("Jordan Lee");
+  });
+  it("names nobody when the link carries neither", () => {
+    expect(setterFromLink({ repTag: "spring-sale", contentTag: "reel-1114" }, roster)).toBeNull();
+    expect(setterFromLink({}, roster)).toBeNull();
   });
 });
 

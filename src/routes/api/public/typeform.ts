@@ -208,6 +208,7 @@ export const Route = createFileRoute("/api/public/typeform")({
             handle,
             sourceMedium: attribution.sourceMedium,
             contentTag: attribution.contentTag,
+            repTag: attribution.hidden.utm_term ?? null,
           });
 
           // A partial is stored and filterable, and that is all: no
