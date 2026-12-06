@@ -17,6 +17,7 @@ describe("ops channels", () => {
   it("every new event is dispatched and has its own bot", () => {
     for (const t of [
       "lead.applied_not_booked",
+      "lead.unworked",
       "eod.missing",
       "calls.today",
       "payment.followup_logged",
@@ -189,5 +190,32 @@ describe("lead links and payment detail", () => {
       "Cash collected: $2,500\nRevenue: $5,000\nCollected to date: $2,500 of $5,000",
     );
     expect(m.content).toContain("Closer: Sam\nSetter: Jordan");
+  });
+});
+
+describe("lead.unworked", () => {
+  it("says nobody has reached out, how long, whose claim ran out, and opens the Inbox", () => {
+    const m = fmtBody(
+      "lead.unworked",
+      {
+        lead: { ...lead, source_platform: "Instagram" },
+        lead_id: "L1",
+        arrived_at: "2026-12-06T15:00:00Z",
+        wait_minutes: 15,
+        lapsed_claim_by: "Sam",
+      },
+      o,
+    );
+    expect(m.content).toContain("NOBODY HAS REACHED OUT");
+    expect(m.content).toContain("Jane Doe");
+    expect(m.content).toContain("15+ minutes, no text or dial from Ascend OS");
+    expect(m.content).toContain("Sam, but no outreach within 5 minutes");
+    expect(m.content).toContain("Instagram");
+    expect(m.content).toContain("https://app/inbox?view=new&lead=L1");
+  });
+
+  it("says nobody claimed it when nobody did", () => {
+    const m = fmtBody("lead.unworked", { lead, wait_minutes: 15, lapsed_claim_by: null }, o);
+    expect(m.content).toMatch(/Claimed by:?\*?\*?:? Nobody/);
   });
 });

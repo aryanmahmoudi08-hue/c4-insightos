@@ -6,6 +6,7 @@ import {
   leadAccess,
   ownerOf,
   secondsLeft,
+  unworkedAlert,
   type ClaimLead,
 } from "./lead-claims";
 
@@ -141,5 +142,54 @@ describe("leadAccess", () => {
     expect(
       leadAccess(lead(), { userId: "v", roles: ["viewer"], onACall: false }, null, now),
     ).toMatchObject({ canView: true, canMessage: false });
+  });
+});
+
+describe("unworkedAlert", () => {
+  const WAIT = 15 * 60_000;
+  const base = {
+    claimed_by: null,
+    claimed_at: null,
+    claim_worked_at: null,
+    dm_owned_via: null,
+    assigned_setter_id: null,
+  };
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+
+  it("fires once a pool lead has waited past the wait with nobody reaching out", () => {
+    expect(unworkedAlert({ ...base, created_at: ago(WAIT) }, WAIT, now)).toEqual({
+      lapsedClaimBy: null,
+    });
+    expect(unworkedAlert({ ...base, created_at: ago(WAIT - 1000) }, WAIT, now)).toBeNull();
+  });
+
+  it("names the rep whose claim ran out without reaching out", () => {
+    const lead = {
+      ...base,
+      created_at: ago(WAIT + 60_000),
+      claimed_by: "u1",
+      claimed_at: ago(CLAIM_WINDOW_MS + 1000),
+    };
+    expect(unworkedAlert(lead, WAIT, now)).toEqual({ lapsedClaimBy: "u1" });
+  });
+
+  it("waits while a rep is inside their claim window", () => {
+    const lead = { ...base, created_at: ago(WAIT * 2), claimed_by: "u1", claimed_at: ago(60_000) };
+    expect(unworkedAlert(lead, WAIT, now)).toBeNull();
+  });
+
+  it("never fires for worked, DM or assigned leads", () => {
+    const old = ago(WAIT * 4);
+    expect(
+      unworkedAlert(
+        { ...base, created_at: old, claimed_by: "u1", claimed_at: old, claim_worked_at: old },
+        WAIT,
+        now,
+      ),
+    ).toBeNull();
+    expect(unworkedAlert({ ...base, created_at: old, dm_owned_via: "link" }, WAIT, now)).toBeNull();
+    expect(
+      unworkedAlert({ ...base, created_at: old, assigned_setter_id: "u2" }, WAIT, now),
+    ).toBeNull();
   });
 });

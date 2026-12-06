@@ -222,6 +222,12 @@ export const DISPATCHED_EVENTS: EventCatalogEntry[] = [
     emittedBy: "scheduler-ops.server.ts",
   },
   {
+    type: "lead.unworked",
+    label: "New lead nobody has reached out to",
+    dispatched: true,
+    emittedBy: "scheduler-ops.server.ts",
+  },
+  {
     type: "eod.missing",
     label: "EOD not filed (one per rep)",
     dispatched: true,
@@ -389,6 +395,7 @@ export const DISCORD_BOT_IDENTITIES: Record<string, { name: string; emoji: strin
   "report.weekly_sales": { name: "WEEKLY REPORT", emoji: "1f4c8" },
   "report.monthly_sales": { name: "MONTHLY REPORT", emoji: "1f5c2" },
   "lead.applied_not_booked": { name: "APPLIED NOT BOOKED", emoji: "1f552" },
+  "lead.unworked": { name: "UNWORKED LEAD", emoji: "23f3" },
   "eod.missing": { name: "EOD NO-SHOW", emoji: "1f6ab" },
   "calls.today": { name: "TODAY'S CALLS", emoji: "260e" },
   "payment.followup_logged": { name: "PAYMENT FOLLOW-UP", emoji: "1f4b3" },

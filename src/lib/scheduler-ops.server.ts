@@ -2,6 +2,7 @@
  * The ops channels the minute scheduler feeds (Aryan, 2026-11-15):
  *
  *   lead.applied_not_booked   #applied-not-booked   full application, no call booked after N minutes
+ *   lead.unworked             (a managers' channel)  new pool lead, no text or dial after N minutes
  *   eod.missing               #eod-no-show          a rep who didn't file the previous day, one post each
  *   calls.today               #todays-calls         the day's booked calls, early morning
  *   payment.followup_due      #payment-follow-ups   "COLLECT PAYMENT ASAP" at the due time
@@ -19,7 +20,8 @@ import {
   listGoogleEvents,
   setGoogleEventColor,
 } from "./google-calendar.server";
-import { alreadyFired, db, fireOnce, leadSummary, pingRoleIds } from "./notify.server";
+import { UNWORKED_ALERT_MINUTES, unworkedAlert } from "./lead-claims";
+import { alreadyFired, db, fireOnce, leadSummary, memberName, pingRoleIds } from "./notify.server";
 import { DUE_LOOKBACK_MS, dailyReportWindow, periodLabel } from "./scheduler-rules";
 import { escapeLike } from "./sql-like";
 import type { NotificationSettingsT } from "./workspace-settings.functions";
@@ -132,6 +134,74 @@ export async function fireAppliedNotBooked(
         applied_at: l.created_at,
         time_zone: settings.timeZone || null,
         ping_role_ids: pingRoleIds(settings, ["setter"]),
+      },
+    );
+    if (sent) n += 1;
+  }
+  return n;
+}
+
+/* ------------------------------------------------------------------ */
+
+/**
+ * New pool leads nobody has texted or dialed from Ascend OS after the
+ * workspace's wait (unworkedLeadMinutes): one post per lead, for managers.
+ * Same pool as the Inbox's "New leads" (lead-claims.ts); a lead a rep is
+ * still inside their claim window on waits until that window runs out.
+ * Looks back DUE_LOOKBACK_MS past the wait, so turning the alert on doesn't
+ * post about every old lead.
+ */
+/** A rep's name for a message: team roster, else their profile, else "a rep". */
+async function repName(orgId: string, userId: string): Promise<string> {
+  const roster = await memberName(orgId, userId);
+  if (roster) return roster;
+  const { data } = await db.from("profiles").select("display_name").eq("id", userId).maybeSingle();
+  return (data?.display_name as string | undefined)?.trim() || "a rep";
+}
+
+export async function fireUnworkedLeads(orgId: string, settings: NotificationSettingsT, now: Date) {
+  const minutes = settings.unworkedLeadMinutes || UNWORKED_ALERT_MINUTES;
+  const waitMs = minutes * 60 * 1000;
+  const { data, error } = await db
+    .from("leads")
+    .select(
+      "id, created_at, claimed_by, claimed_at, claim_worked_at, dm_owned_via, dm_setter_name, assigned_setter_id",
+    )
+    .eq("org_id", orgId)
+    .is("dm_owned_via", null)
+    .is("assigned_setter_id", null)
+    .is("claim_worked_at", null)
+    .lte("created_at", new Date(now.getTime() - waitMs).toISOString())
+    .gte("created_at", new Date(now.getTime() - waitMs - DUE_LOOKBACK_MS).toISOString())
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  type Row = Parameters<typeof unworkedAlert>[0] & { id: string };
+  const due = ((data ?? []) as Row[])
+    .map((l) => ({ lead: l, alert: unworkedAlert(l, waitMs, now) }))
+    .filter((x) => x.alert);
+  if (!due.length) return 0;
+  const done = await alreadyFired(
+    orgId,
+    "lead.unworked",
+    due.map((x) => x.lead.id),
+  );
+  let n = 0;
+  for (const { lead: l, alert } of due) {
+    if (done.has(l.id)) continue;
+    const lead = await leadSummary(orgId, { leadId: l.id });
+    const sent = await fireOnce(
+      orgId,
+      "lead.unworked",
+      l.id,
+      { type: "lead", id: l.id },
+      {
+        lead,
+        lead_id: l.id,
+        arrived_at: l.created_at,
+        wait_minutes: minutes,
+        lapsed_claim_by: alert!.lapsedClaimBy ? await repName(orgId, alert!.lapsedClaimBy) : null,
+        time_zone: settings.timeZone || null,
       },
     );
     if (sent) n += 1;

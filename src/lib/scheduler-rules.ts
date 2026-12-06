@@ -36,6 +36,7 @@ export const SCHEDULED_EVENT_TYPES = [
   "report.top_sources_weekly",
   "report.top_sources_monthly",
   "lead.applied_not_booked",
+  "lead.unworked",
   "eod.missing",
   "calls.today",
   "payment.followup_logged",

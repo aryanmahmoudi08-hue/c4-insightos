@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 99 unit test files / ~1073 unit tests, and 24 integration files / ~164 tests. Business logic in `src/lib/*.ts` is generally
+There are 99 unit test files / ~1079 unit tests, and 25 integration files / ~165 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -146,7 +146,9 @@ files or calling `supabaseAdmin` from a route component.
   steps by `buildConversation` (`src/lib/conversation.ts`). New non-DM leads sit in a pool;
   the first setter/dialer to claim, text or dial one holds it and must reach out within 5 minutes
   (a dial or a text sent from Ascend OS, nothing self-reported) or anyone can claim it; one
-  unworked claim per rep. Rules in `src/lib/lead-claims.ts`, writes in `lead-claims.server.ts`
+  unworked claim per rep. A pool lead still untouched after `unworkedLeadMinutes` (Settings,
+  default 15) fires `lead.unworked` once for managers (`fireUnworkedLeads`, rule `unworkedAlert`).
+  Rules in `src/lib/lead-claims.ts`, writes in `lead-claims.server.ts`
   (claim columns on `leads` are server-only, enforced by a trigger). Anything that contacts a
   lead goes through `prepareContact` first and `markLeadWorked` after. Who may read a thread is
   enforced in the Inbox server functions, not by RLS on the message tables.

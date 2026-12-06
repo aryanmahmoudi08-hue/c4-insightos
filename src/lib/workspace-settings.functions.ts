@@ -125,6 +125,9 @@ const NotificationSettings = z.object({
   /** Minutes after a full application with no call booked before
    * #applied-not-booked flags the lead. */
   appliedNotBookedMinutes: z.number().int().min(10).max(1440).default(60),
+  /** Minutes a new pool lead may wait for a first text or dial from Ascend
+   * OS before the "Unworked lead" alert tells managers. */
+  unworkedLeadMinutes: z.number().int().min(5).max(1440).default(15),
   /** Up to five pre-call assets shown on the lead's pre-call page. Opening
    * one ticks it off in #pre-call-assets. */
   precallAssets: z

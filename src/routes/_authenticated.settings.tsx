@@ -928,11 +928,28 @@ function NotificationsSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boo
                 ))}
               </select>
             </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Unworked lead alert after</Label>
+              <select
+                className={SELECT_CLASS}
+                disabled={!isAdmin}
+                value={draft.unworkedLeadMinutes}
+                onChange={(e) => set("unworkedLeadMinutes", Number(e.target.value))}
+              >
+                {[5, 10, 15, 30, 60, 120].map((m) => (
+                  <option key={m} value={m}>
+                    {m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? "" : "s"}`}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <p className="text-3xs text-muted-foreground">
             #todays-calls lists the day’s booked calls. #eod-no-show flags each rep who didn’t file
             the previous day’s EOD or post-call notes. #applied-not-booked flags a full application
-            with no call booked after this long.
+            with no call booked after this long. The unworked lead alert tells managers when a new
+            lead has had no text or dial from Ascend OS after its wait. Send “New lead nobody has
+            reached out to” to a managers’ Discord channel on the Event Bus page.
           </p>
 
           <div className="space-y-2">

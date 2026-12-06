@@ -164,3 +164,28 @@ export function secondsLeft(s: ClaimState, now: Date = new Date()): number | nul
   if (s.state !== "holding") return null;
   return Math.max(0, Math.ceil((new Date(s.expiresAt).getTime() - now.getTime()) / 1000));
 }
+
+/** Default minutes a new pool lead may wait for a first text or dial before
+ *  managers are told (Settings -> Notifications). */
+export const UNWORKED_ALERT_MINUTES = 15;
+
+/**
+ * Whether managers should hear that nobody has reached out to this new lead:
+ * it's a pool lead (not a DM lead, no setter assigned), `waitMs` have passed
+ * since it came in, nobody has dialed or texted it from Ascend OS, and nobody
+ * is inside a claim window on it right now (a rep who just claimed it still
+ * has their five minutes). `lapsedClaimBy` is the rep whose claim ran out
+ * without reaching out, when there is one. Null = no alert.
+ */
+export function unworkedAlert(
+  lead: ClaimLead & { created_at: string },
+  waitMs: number,
+  now: Date = new Date(),
+): { lapsedClaimBy: string | null } | null {
+  if (lead.dm_owned_via || lead.assigned_setter_id || lead.claim_worked_at) return null;
+  if (now.getTime() - new Date(lead.created_at).getTime() < waitMs) return null;
+  const s = claimState(lead, now);
+  if (s.state === "open") return { lapsedClaimBy: null };
+  if (s.state === "expired") return { lapsedClaimBy: s.userId };
+  return null;
+}

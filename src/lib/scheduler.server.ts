@@ -53,6 +53,7 @@ import {
   firePaymentFollowUpsDue,
   firePrecallProgress,
   fireTodaysCalls,
+  fireUnworkedLeads,
   syncGoogleEventColours,
   syncGoogleRsvps,
 } from "./scheduler-ops.server";
@@ -226,6 +227,8 @@ export async function runSchedulerTick(now: Date = new Date()) {
     // Ops channels (scheduler-ops.server.ts).
     if (types.has("lead.applied_not_booked"))
       await run("lead.applied_not_booked", () => fireAppliedNotBooked(orgId, settings, now));
+    if (types.has("lead.unworked"))
+      await run("lead.unworked", () => fireUnworkedLeads(orgId, settings, now));
     if (types.has("eod.missing"))
       await run("eod.missing", () => fireEodNoShows(orgId, settings, now));
     if (types.has("calls.today"))

@@ -1338,6 +1338,38 @@ function appliedNotBooked(p: Record<string, unknown>, tz: string | null): Body {
   };
 }
 
+/**
+ * A new lead nobody has texted or dialed from Ascend OS after the workspace's
+ * wait, for managers. Says whose claim ran out, if one did, and opens the
+ * lead in the Inbox where it can be claimed or handed to someone.
+ */
+function unworkedLead(p: Record<string, unknown>, tz: string | null): Body {
+  const lead = obj(p.lead);
+  const id = text(lead.id) || text(p.lead_id);
+  const mins = Number(p.wait_minutes);
+  const lapsed = text(p.lapsed_claim_by);
+  return {
+    title: "New lead, nobody has reached out",
+    headline: "NOBODY HAS REACHED OUT",
+    blocks: [
+      lines(...leadLines(lead, p, false)),
+      gap,
+      lines(
+        plain("Came in", when(p.arrived_at, tz)),
+        plain(
+          "Waiting",
+          Number.isFinite(mins) && mins > 0
+            ? `${mins}+ minutes, no text or dial from Ascend OS`
+            : "No text or dial from Ascend OS",
+        ),
+        plain("Claimed by", lapsed ? `${lapsed}, but no outreach within 5 minutes` : "Nobody"),
+        ["Source", sourceOf(lead)],
+      ),
+    ],
+    linkPath: id ? `/inbox?view=new&lead=${id}` : null,
+  };
+}
+
 const ROLE_LABEL: Record<string, string> = {
   dm_setter: "DM Setter",
   inbound_dialer: "Dialer",
@@ -1811,6 +1843,9 @@ export function formatDiscordMessage(
       break;
     case "lead.applied_not_booked":
       body = appliedNotBooked(p, tz);
+      break;
+    case "lead.unworked":
+      body = unworkedLead(p, tz);
       break;
     case "eod.missing":
       body = eodMissing(p, tz, opts.appUrl);
