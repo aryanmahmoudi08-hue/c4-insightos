@@ -5,7 +5,14 @@
  */
 import { MANAGER_ROLES } from "./lead-claims";
 import { allRoles } from "./permissions";
-import { FIELDS, callVars, fieldsIn, renderTemplate } from "./automations";
+import {
+  FIELDS,
+  TEMPLATE_FIELDS,
+  callVars,
+  fieldsIn,
+  renderTemplate,
+  type Vars,
+} from "./automations";
 import { accessFor } from "./lead-claims.server";
 import { parseStoredSettings } from "./workspace-settings.functions";
 
@@ -57,8 +64,14 @@ export async function saveTemplate(db: Db, orgId: string, userId: string, t: Tem
   if (!name) throw new Error("Name the template.");
   if (!body) throw new Error("Write the message.");
   if (t.channel === "email" && !subject) throw new Error("Add a subject.");
-  const unknown = fieldsIn(`${subject ?? ""} ${body}`).filter((f) => !(f in FIELDS));
-  if (unknown.length) throw new Error(`There's no {${unknown[0]}} field.`);
+  const allowed = new Set<string>(TEMPLATE_FIELDS);
+  const unknown = fieldsIn(`${subject ?? ""} ${body}`).filter((f) => !allowed.has(f));
+  if (unknown.length)
+    throw new Error(
+      unknown[0] in FIELDS
+        ? `Templates can't fill {${unknown[0]}}: it's only known inside an automation.`
+        : `There's no {${unknown[0]}} field.`,
+    );
   const row = {
     org_id: orgId,
     name,
@@ -108,15 +121,18 @@ export async function templatesForLead(
       .maybeSingle(),
     db.from("organizations").select("name, settings").eq("id", input.orgId).maybeSingle(),
   ]);
-  const vars = callVars({
-    leadName: lead?.full_name ?? null,
-    businessName: org?.name ?? null,
-    closerName: call?.closer_name ?? null,
-    meetingLink: call?.meeting_link ?? null,
-    scheduledFor: call?.scheduled_for ?? null,
-    timeZone: parseStoredSettings((org?.settings ?? {}) as Record<string, unknown>).notifications
-      .timeZone,
-  });
+  const stored = parseStoredSettings((org?.settings ?? {}) as Record<string, unknown>);
+  const vars: Vars = {
+    booking_link: stored.scheduling.calendlyUrl || null,
+    ...callVars({
+      leadName: lead?.full_name ?? null,
+      businessName: org?.name ?? null,
+      closerName: call?.closer_name ?? null,
+      meetingLink: call?.meeting_link ?? null,
+      scheduledFor: call?.scheduled_for ?? null,
+      timeZone: stored.notifications.timeZone,
+    }),
+  };
   return templates.map((t) => {
     const body = renderTemplate(t.body, vars);
     const subject = renderTemplate(t.subject ?? "", vars);

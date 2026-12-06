@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  RECIPES,
   RECIPE_INFO,
   beforeCallGraceMs,
+  formatAmount,
   callVars,
   fieldsIn,
   isConfirmReply,
@@ -80,6 +82,7 @@ describe("stepDecision", () => {
         triggerAt,
         callAt,
         enabledAt: "2026-12-06T00:00:00Z",
+        beforeOnReason: "Booked before this automation was turned on.",
       }),
     ).toMatchObject({ do: "skip", reason: "Booked before this automation was turned on." });
   });
@@ -145,9 +148,80 @@ describe("stepDecision", () => {
   });
 });
 
+describe("stepDecision after the trigger (no call)", () => {
+  const applied = "2027-01-10T15:00:00Z";
+  const ctx = { triggerAt: applied, enabledAt: "2027-01-01T00:00:00Z" };
+  const inAnHour = { when: { kind: "after_trigger", minutes: 60 } } as const;
+
+  it("waits, sends inside a quarter of the delay, then skips", () => {
+    expect(stepDecision(inAnHour, { ...ctx, now: at("2027-01-10T15:59:00Z") })).toEqual({
+      do: "wait",
+    });
+    expect(stepDecision(inAnHour, { ...ctx, now: at("2027-01-10T16:10:00Z") })).toEqual({
+      do: "send",
+    });
+    expect(stepDecision(inAnHour, { ...ctx, now: at("2027-01-10T16:20:00Z") })).toMatchObject({
+      do: "skip",
+      reason: "Too late to send.",
+    });
+  });
+
+  it("never fires for something that happened before it was turned on", () => {
+    expect(
+      stepDecision(inAnHour, {
+        ...ctx,
+        enabledAt: "2027-01-10T15:30:00Z",
+        now: at("2027-01-10T16:01:00Z"),
+      }),
+    ).toMatchObject({ do: "skip", reason: "Happened before this automation was turned on." });
+  });
+
+  it("a before-the-call step without a call is skipped, not guessed", () => {
+    expect(
+      stepDecision(
+        { when: { kind: "before_call", minutes: 60 } },
+        { ...ctx, now: at("2027-01-10T16:00:00Z") },
+      ),
+    ).toMatchObject({ do: "skip", reason: "There's no call to time it by." });
+  });
+});
+
+describe("formatAmount", () => {
+  it("drops cents only when there are none", () => {
+    expect(formatAmount(125_000, "usd")).toBe("$1,250");
+    expect(formatAmount(9_950, "USD")).toBe("$99.50");
+    expect(formatAmount(50_000, "EUR")).toBe("€500");
+  });
+  it("leaves it empty rather than guess", () => {
+    expect(formatAmount(null, "USD")).toBeNull();
+    expect(formatAmount(100, "NOT A CODE")).toBeNull();
+  });
+});
+
 describe("stepProblems", () => {
-  it("accepts the standard steps", () => {
-    expect(stepProblems(RECIPE_INFO.call_reminders.defaultSteps)).toEqual([]);
+  it.each(RECIPES)("accepts the standard %s steps", (r) => {
+    expect(stepProblems(RECIPE_INFO[r].defaultSteps, r)).toEqual([]);
+  });
+  it("keeps each recipe to its own timing and fields", () => {
+    const steps: Step[] = [
+      { id: "a", channel: "sms", when: { kind: "before_call", minutes: 60 }, body: "Hi" },
+      {
+        id: "b",
+        channel: "sms",
+        when: { kind: "after_trigger", minutes: 60 },
+        body: "{call_link}",
+      },
+    ];
+    expect(stepProblems(steps, "payment_failed")).toEqual([
+      "Step 1: there's no call to time it by.",
+      "Step 2: {call_link} isn't available in Payment failed.",
+    ]);
+    expect(
+      stepProblems(
+        [{ id: "c", channel: "sms", when: { kind: "after_trigger", minutes: 1 }, body: "x" }],
+        "welcome",
+      ),
+    ).toEqual(["Step 1: between 5 minutes and 7 days after."]);
   });
   it("names what's wrong", () => {
     const steps: Step[] = [
@@ -169,6 +243,8 @@ describe("whenLabel", () => {
     expect(whenLabel({ kind: "before_call", minutes: 1440 })).toBe("1 day before");
     expect(whenLabel({ kind: "before_call", minutes: 120 })).toBe("2 hours before");
     expect(whenLabel({ kind: "before_call", minutes: 30 })).toBe("30 minutes before");
+    expect(whenLabel({ kind: "after_trigger", minutes: 1440 })).toBe("1 day after");
+    expect(whenLabel({ kind: "on_trigger" }, "When they apply")).toBe("When they apply");
   });
 });
 

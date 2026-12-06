@@ -229,7 +229,8 @@ describe.skipIf(!isLocal)("email through Resend", () => {
     const token = new URL(sent.at(-1)!.headers!["List-Unsubscribe"].slice(1, -1)).searchParams.get(
       "t",
     )!;
-    expect(await unsubscribeFromLink(admin, messageId, `${token.slice(0, -1)}x`)).toBeNull();
+    const tampered = `${token.slice(0, -1)}${token.endsWith("x") ? "y" : "x"}`;
+    expect(await unsubscribeFromLink(admin, messageId, tampered)).toBeNull();
     expect(await unsubscribeFromLink(admin, messageId, token)).toBe("unsub@example.com");
     const conv = await loadConversation(admin, { orgId: ws.orgId, leadId, userId: ws.userId });
     expect(conv.thread!.emailBlocked).toMatch(/unsubscribed/);

@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 98 unit test files / ~1050 unit tests, and 21 integration files / ~150 tests. Business logic in `src/lib/*.ts` is generally
+There are 98 unit test files / ~1060 unit tests, and 22 integration files / ~155 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -157,8 +157,10 @@ files or calling `supabaseAdmin` from a route component.
   unsubscribe link and List-Unsubscribe header. `/api/public/resend` verifies the Svix signature,
   then `resend-webhook.server.ts` moves statuses and files replies into the lead's thread.
   Marketing email stays in Kit; don't build newsletters here.
-- **Automations** (`/automations`) are short recipes on events Ascend OS really records; the
-  first is Call reminders (email on booking, texts before the call, "C" reply confirms). Recipe
+- **Automations** (`/automations`) are short recipes on events Ascend OS really records: Call
+  reminders ("C" reply confirms), Applied not booked, Payment failed, Welcome. Each run follows
+  one subject (`automation_runs.subject_key`: a call, an application, a failed payment, a new
+  client) and each recipe is a discover/state pair in `RECIPE_RUNNERS`. Recipe
   definitions, `{fields}` and the wait/send/skip timing rules are pure in `src/lib/automations.ts`;
   `processAutomations` (`automations.server.ts`, run by the minute scheduler) claims each step by
   inserting its `automation_step_sends` row before sending, so it goes once. Every recipe is off

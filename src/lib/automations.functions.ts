@@ -1,14 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { RECIPES } from "./automations";
 
 const Org = z.object({ orgId: z.string().uuid() });
-const RecipeZ = z.enum(["call_reminders"]);
+const RecipeZ = z.enum(RECIPES);
 const StepZ = z.object({
   id: z.string().min(1).max(40),
   channel: z.enum(["sms", "email"]),
   when: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("on_trigger") }),
+    z.object({ kind: z.literal("after_trigger"), minutes: z.number().int() }),
     z.object({ kind: z.literal("before_call"), minutes: z.number().int() }),
   ]),
   subject: z.string().max(200).optional(),

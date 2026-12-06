@@ -7,7 +7,15 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, Mail, MessageSquare, Plus, Trash2, TriangleAlert } from "lucide-react";
+import {
+  ChevronRight,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -20,7 +28,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { FIELDS, stepProblems, whenLabel, type Recipe, type Step } from "@/lib/automations";
+import {
+  FIELDS,
+  fieldsIn,
+  stepProblems,
+  whenLabel,
+  type Recipe,
+  type Step,
+} from "@/lib/automations";
 import { preReplyIssues } from "@/lib/comms/sms-rules";
 import { saveAutomationStepsFn, setAutomationEnabledFn } from "@/lib/automations.functions";
 
@@ -28,7 +43,11 @@ export type AutomationView = {
   recipe: Recipe;
   name: string;
   trigger: string;
+  onTrigger: string;
   stops: string;
+  hasCall: boolean;
+  fields: readonly string[];
+  turnOn: string;
   enabled: boolean;
   enabledAt: string | null;
   steps: Step[];
@@ -67,19 +86,22 @@ function StepEditor({
   step,
   index,
   canEdit,
+  a,
   onChange,
   onRemove,
 }: {
   step: Step;
   index: number;
   canEdit: boolean;
+  a: Pick<AutomationView, "onTrigger" | "hasCall" | "fields">;
   onChange: (s: Step) => void;
   onRemove: () => void;
 }) {
-  const timing =
-    step.when.kind === "before_call"
-      ? splitMinutes(step.when.minutes)
-      : { amount: 1, unit: "days" as Unit };
+  const when = step.when;
+  const timed = when.kind !== "on_trigger" ? when : null;
+  const timing = timed ? splitMinutes(timed.minutes) : { amount: 1, unit: "days" as Unit };
+  const setMinutes = (minutes: number) =>
+    timed && onChange({ ...step, when: { kind: timed.kind, minutes } });
   const linkIssue =
     step.channel === "sms" &&
     preReplyIssues(step.body.replace(/\{[^}]+\}/g, "x"), false).find((i) => i.code !== "too_long");
@@ -118,7 +140,10 @@ function StepEditor({
               when:
                 v === "on_trigger"
                   ? { kind: "on_trigger" }
-                  : { kind: "before_call", minutes: 1440 },
+                  : {
+                      kind: v as "before_call" | "after_trigger",
+                      minutes: timed?.minutes ?? (v === "before_call" ? 1440 : 60),
+                    },
             })
           }
         >
@@ -126,39 +151,30 @@ function StepEditor({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="on_trigger">When booked</SelectItem>
-            <SelectItem value="before_call">Before the call</SelectItem>
+            <SelectItem value="on_trigger">{a.onTrigger}</SelectItem>
+            <SelectItem value="after_trigger">After that</SelectItem>
+            {a.hasCall && <SelectItem value="before_call">Before the call</SelectItem>}
           </SelectContent>
         </Select>
-        {step.when.kind === "before_call" && (
+        {timed && (
           <>
             <Input
               type="number"
               min={1}
               className="h-8 w-20 text-xs"
-              aria-label="How long before"
+              aria-label={timed?.kind === "before_call" ? "How long before" : "How long after"}
               disabled={!canEdit}
               value={timing.amount}
               onChange={(e) =>
-                onChange({
-                  ...step,
-                  when: {
-                    kind: "before_call",
-                    minutes:
-                      Math.max(0, Math.round(Number(e.target.value) || 0)) * UNIT_MIN[timing.unit],
-                  },
-                })
+                setMinutes(
+                  Math.max(0, Math.round(Number(e.target.value) || 0)) * UNIT_MIN[timing.unit],
+                )
               }
             />
             <Select
               value={timing.unit}
               disabled={!canEdit}
-              onValueChange={(u) =>
-                onChange({
-                  ...step,
-                  when: { kind: "before_call", minutes: timing.amount * UNIT_MIN[u as Unit] },
-                })
-              }
+              onValueChange={(u) => setMinutes(timing.amount * UNIT_MIN[u as Unit])}
             >
               <SelectTrigger className="h-8 w-28 text-xs" aria-label="Unit">
                 <SelectValue />
@@ -203,11 +219,11 @@ function StepEditor({
       />
       {canEdit && (
         <div className="flex flex-wrap gap-1">
-          {Object.entries(FIELDS).map(([f, label]) => (
+          {a.fields.map((f) => (
             <button
               key={f}
               type="button"
-              title={label}
+              title={FIELDS[f as keyof typeof FIELDS]}
               onClick={() => insert(f)}
               className="rounded border border-border px-1.5 py-0.5 font-mono text-3xs text-muted-foreground hover:text-foreground"
             >
@@ -233,19 +249,22 @@ export function AutomationCard({
   a,
   canEdit,
   channels,
+  setup,
 }: {
   orgId: string;
   a: AutomationView;
   canEdit: boolean;
   channels: { sms: boolean; email: boolean };
+  setup: { bookingLink: boolean; timeZone: boolean };
 }) {
+  const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const save = useServerFn(saveAutomationStepsFn);
   const toggle = useServerFn(setAutomationEnabledFn);
   const [steps, setSteps] = useState<Step[]>(a.steps);
   useEffect(() => setSteps(a.steps), [a.steps]);
   const dirty = JSON.stringify(steps) !== JSON.stringify(a.steps);
-  const problems = useMemo(() => stepProblems(steps), [steps]);
+  const problems = useMemo(() => stepProblems(steps, a.recipe), [steps, a.recipe]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["automations", orgId] });
 
   const doSave = useMutation({
@@ -267,17 +286,20 @@ export function AutomationCard({
 
   const usesSms = steps.some((s) => s.channel === "sms");
   const usesEmail = steps.some((s) => s.channel === "email");
+  const used = new Set(steps.flatMap((s) => fieldsIn(`${s.subject ?? ""} ${s.body}`)));
+  const needsBooking = used.has("booking_link") && !setup.bookingLink;
+  const needsZone = (used.has("call_day") || used.has("call_time")) && !setup.timeZone;
   const stepName = (id: string) => {
     const i = a.steps.findIndex((s) => s.id === id);
     return i >= 0
-      ? `${a.steps[i].channel === "sms" ? "Text" : "Email"} · ${whenLabel(a.steps[i].when)}`
+      ? `${a.steps[i].channel === "sms" ? "Text" : "Email"} · ${whenLabel(a.steps[i].when, a.onTrigger)}`
       : "Removed step";
   };
 
   return (
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold">{a.name}</h2>
             <span
@@ -304,13 +326,13 @@ export function AutomationCard({
           )}
         </div>
         {canEdit && (
-          <label className="flex items-center gap-2 text-xs">
+          <label className="flex shrink-0 items-center gap-2 text-xs">
             <Switch
               checked={a.enabled}
               disabled={doToggle.isPending || (dirty && !a.enabled)}
               onCheckedChange={(on) => {
                 const msg = on
-                  ? `Turn on ${a.name}? Leads with booked calls start getting these texts and emails. Calls booked before now only get the reminders still ahead of them, never a late one.`
+                  ? `Turn on ${a.name}? ${a.turnOn}`
                   : `Turn off ${a.name}? Nothing more goes out until it's turned back on.`;
                 if (confirm(msg)) doToggle.mutate(on);
               }}
@@ -320,6 +342,21 @@ export function AutomationCard({
           </label>
         )}
       </div>
+
+      {(needsBooking || needsZone) && (
+        <div className="flex items-start gap-2 rounded-md bg-[color:var(--color-warning)]/10 p-2.5 text-xs">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--color-warning)]" />
+          <span>
+            {needsBooking &&
+              "No booking link is saved, so steps using {booking_link} will be skipped. "}
+            {needsZone &&
+              "No business time zone is set, so steps using the call's day or time will be skipped. "}
+            <Link to="/settings" className="underline underline-offset-2">
+              Add it in Settings
+            </Link>
+          </span>
+        </div>
+      )}
 
       {((usesSms && !channels.sms) || (usesEmail && !channels.email)) && (
         <div className="flex items-start gap-2 rounded-md bg-[color:var(--color-warning)]/10 p-2.5 text-xs">
@@ -334,41 +371,75 @@ export function AutomationCard({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {(
-          [
-            ["Sent", a.stats.sent],
-            ["Skipped", a.stats.skipped],
-            ["Failed", a.stats.failed],
-            ["Confirmed by reply", a.stats.confirmed],
-            ["Calls followed now", a.stats.active],
-          ] as const
-        ).map(([label, n]) => (
-          <div key={label} className="rounded-lg bg-muted/30 px-3 py-2">
-            <div className="text-lg font-semibold tabular-nums">{n}</div>
-            <div className="text-2xs text-muted-foreground">
-              {label}
-              {label !== "Calls followed now" ? " · 30 days" : ""}
+      {(a.enabled || a.recent.length > 0) && (
+        <div
+          className={cn("grid grid-cols-2 gap-2", a.hasCall ? "sm:grid-cols-5" : "sm:grid-cols-4")}
+        >
+          {(
+            [
+              ["Sent", a.stats.sent],
+              ["Skipped", a.stats.skipped],
+              ["Failed", a.stats.failed],
+              ...(a.hasCall ? ([["Confirmed by reply", a.stats.confirmed]] as const) : []),
+              ["Following now", a.stats.active],
+            ] as const
+          ).map(([label, n]) => (
+            <div key={label} className="rounded-lg bg-muted/30 px-3 py-2">
+              <div className="text-lg font-semibold tabular-nums">{n}</div>
+              <div className="text-2xs text-muted-foreground">
+                {label}
+                {label !== "Following now" ? " · 30 days" : ""}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <div className="space-y-2">
-        <div className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-          Steps
-        </div>
-        {steps.map((s, i) => (
-          <StepEditor
-            key={s.id}
-            step={s}
-            index={i}
-            canEdit={canEdit}
-            onChange={(next) => setSteps((all) => all.map((x) => (x.id === s.id ? next : x)))}
-            onRemove={() => setSteps((all) => all.filter((x) => x.id !== s.id))}
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left"
+        >
+          <ChevronRight
+            className={cn(
+              "h-3.5 w-3.5 text-muted-foreground transition-transform",
+              open && "rotate-90",
+            )}
           />
-        ))}
-        {canEdit && (
+          <span className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+            Steps
+          </span>
+          {!open &&
+            steps.map((s, i) => (
+              <span key={s.id} className="flex items-center gap-1 text-xs text-muted-foreground">
+                {i > 0 && <span aria-hidden>→</span>}
+                {s.channel === "sms" ? (
+                  <MessageSquare className="h-3 w-3" />
+                ) : (
+                  <Mail className="h-3 w-3" />
+                )}
+                {whenLabel(s.when, a.onTrigger)}
+              </span>
+            ))}
+          {!open && dirty && (
+            <span className="text-2xs text-[color:var(--color-warning)]">Unsaved</span>
+          )}
+        </button>
+        {open &&
+          steps.map((s, i) => (
+            <StepEditor
+              key={s.id}
+              step={s}
+              index={i}
+              canEdit={canEdit}
+              a={a}
+              onChange={(next) => setSteps((all) => all.map((x) => (x.id === s.id ? next : x)))}
+              onRemove={() => setSteps((all) => all.filter((x) => x.id !== s.id))}
+            />
+          ))}
+        {open && canEdit && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
@@ -380,7 +451,9 @@ export function AutomationCard({
                   {
                     id: newId(),
                     channel: "sms",
-                    when: { kind: "before_call", minutes: 120 },
+                    when: a.hasCall
+                      ? { kind: "before_call", minutes: 120 }
+                      : { kind: "after_trigger", minutes: 1440 },
                     body: "",
                   },
                 ])

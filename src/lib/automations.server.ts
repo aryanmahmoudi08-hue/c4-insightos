@@ -22,13 +22,17 @@ import {
   RECIPE_INFO,
   RECIPES,
   callVars,
+  formatAmount,
   isConfirmReply,
   renderTemplate,
   stepDecision,
   stepProblems,
   type Recipe,
   type Step,
+  type Vars,
 } from "./automations";
+import { normalizeEmail } from "./comms/email-rules";
+import { leadByEmail } from "./comms/resend-webhook.server";
 import { sendTextToLead } from "./comms/lead-text.server";
 import { sendblueSend, type SendResult } from "./comms/sendblue.server";
 import { sendWorkspaceEmail, type Send } from "./comms/lead-email.server";
@@ -85,15 +89,33 @@ async function workspaceContext(db: Db, orgId: string) {
     .eq("id", orgId)
     .maybeSingle();
   const s = parseStoredSettings((org?.settings ?? {}) as Record<string, unknown>);
-  return { businessName: (org?.name as string | null) ?? null, timeZone: s.notifications.timeZone };
+  return {
+    businessName: (org?.name as string | null) ?? null,
+    timeZone: s.notifications.timeZone,
+    bookingLink: s.scheduling.calendlyUrl || null,
+  };
 }
+type Ws = Awaited<ReturnType<typeof workspaceContext>>;
+
+/** Something a recipe follows: a call, an application, a payment, a client. */
+type Subject = {
+  subject_key: string;
+  lead_id: string;
+  trigger_at: string;
+  call_id?: string | null;
+  payment_id?: string | null;
+  client_id?: string | null;
+};
 
 type RunRow = {
   id: string;
   lead_id: string;
-  call_id: string;
+  call_id: string | null;
+  payment_id: string | null;
+  client_id: string | null;
+  trigger_at: string | null;
+  started_at: string;
   calls: {
-    id: string;
     scheduled_for: string | null;
     status: string;
     cancelled: boolean;
@@ -102,13 +124,429 @@ type RunRow = {
     meeting_link: string | null;
     lead_email: string | null;
   } | null;
-  leads: { full_name: string | null; email: string | null } | null;
+  leads: {
+    full_name: string | null;
+    email: string | null;
+    claim_worked_at: string | null;
+  } | null;
+  payments: {
+    status: string;
+    amount_cents: number;
+    currency: string | null;
+    original_amount_cents: number | null;
+    original_currency: string | null;
+    product_name: string | null;
+    client_id: string | null;
+    raw: { email?: string | null } | null;
+  } | null;
+  clients: { email: string | null; offer_name: string | null } | null;
 };
 
-async function finishRun(db: Db, runId: string, status: "done" | "stopped", reason?: string) {
+/** Where a run stands this tick: go on with these fields, or finish. */
+type RunState =
+  | {
+      go: true;
+      triggerAt: string;
+      callAt: string | null;
+      vars: Vars;
+      email: string | null;
+      beforeOnReason?: string;
+      /** Texts are skipped with this reason (the team already reached out). */
+      skipSms?: string;
+    }
+  | { go: false; status: "done" | "stopped"; reason?: string; skipRest?: string };
+
+const RUN_SELECT =
+  "id, lead_id, call_id, payment_id, client_id, trigger_at, started_at, calls(scheduled_for, status, cancelled, created_at, closer_name, meeting_link, lead_email), leads(full_name, email, claim_worked_at), payments(status, amount_cents, currency, original_amount_cents, original_currency, product_name, client_id, raw), clients(email, offer_name)";
+
+const baseVars = (run: RunRow, ws: Ws): Vars => ({
+  ...callVars({
+    leadName: run.leads?.full_name ?? null,
+    businessName: ws.businessName,
+    closerName: null,
+    meetingLink: null,
+    scheduledFor: null,
+    timeZone: ws.timeZone,
+  }),
+  booking_link: ws.bookingLink,
+});
+
+/** Oldest first is fine: the window is bounded and runs are unique per subject. */
+function since(auto: AutomationRow, now: Date) {
+  const on = new Date(auto.enabled_at ?? now).getTime();
+  return new Date(Math.max(on, now.getTime() - LOOKAHEAD_MS)).toISOString();
+}
+
+async function leadForEmail(db: Db, orgId: string, email: string | null | undefined) {
+  const e = normalizeEmail(email);
+  return e ? leadByEmail(db, orgId, e) : null;
+}
+
+/** Every thread of the lead's, for the reply and reached-out checks. */
+async function leadThreadIds(db: Db, orgId: string, leadId: string): Promise<string[]> {
+  const { data } = await db
+    .from("crm_communication_threads")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("legacy_lead_id", leadId);
+  return ((data ?? []) as Array<{ id: string }>).map((t) => t.id);
+}
+
+/* Call reminders ---------------------------------------------------- */
+
+async function discoverCalls(db: Db, auto: AutomationRow, now: Date): Promise<Subject[]> {
+  const enabledAt = new Date(auto.enabled_at ?? now).toISOString();
+  // Every call booked since the recipe was turned on, and the ones coming up
+  // soon that were booked before (they get the reminders still ahead).
+  const { data, error } = await db
+    .from("calls")
+    .select("id, lead_id, created_at")
+    .eq("org_id", auto.org_id)
+    .eq("status", "booked")
+    .eq("cancelled", false)
+    .not("lead_id", "is", null)
+    .gt("scheduled_for", now.toISOString())
+    .or(
+      `created_at.gte.${enabledAt},scheduled_for.lte.${new Date(now.getTime() + LOOKAHEAD_MS).toISOString()}`,
+    )
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Array<{ id: string; lead_id: string; created_at: string }>).map((c) => ({
+    subject_key: `call:${c.id}`,
+    lead_id: c.lead_id,
+    call_id: c.id,
+    trigger_at: c.created_at,
+  }));
+}
+
+async function callState(_db: Db, run: RunRow, ws: Ws, now: Date): Promise<RunState> {
+  const call = run.calls;
+  if (!call || call.cancelled) return { go: false, status: "stopped", reason: "Call cancelled" };
+  if (!call.scheduled_for || new Date(call.scheduled_for) <= now)
+    return { go: false, status: "done", skipRest: "The call had already started." };
+  if (call.status !== "booked")
+    return { go: false, status: "stopped", reason: `Call is ${call.status.replace(/_/g, " ")}` };
+  return {
+    go: true,
+    triggerAt: call.created_at,
+    callAt: call.scheduled_for,
+    email: run.leads?.email ?? call.lead_email,
+    beforeOnReason: "Booked before this automation was turned on.",
+    vars: {
+      ...callVars({
+        leadName: run.leads?.full_name ?? null,
+        businessName: ws.businessName,
+        closerName: call.closer_name,
+        meetingLink: call.meeting_link,
+        scheduledFor: call.scheduled_for,
+        timeZone: ws.timeZone,
+      }),
+      booking_link: ws.bookingLink,
+    },
+  };
+}
+
+/* Applied, not booked ---------------------------------------------- */
+
+async function discoverApplications(db: Db, auto: AutomationRow, now: Date): Promise<Subject[]> {
+  const { data, error } = await db
+    .from("leads")
+    .select("id, created_at, application_data, application_partial")
+    .eq("org_id", auto.org_id)
+    .gte("created_at", since(auto, now))
+    .lte("created_at", now.toISOString())
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return (
+    (data ?? []) as Array<{
+      id: string;
+      created_at: string;
+      application_data: unknown;
+      application_partial: boolean | null;
+    }>
+  )
+    .filter(
+      (l) =>
+        !l.application_partial &&
+        !!l.application_data &&
+        typeof l.application_data === "object" &&
+        Object.keys(l.application_data as object).length > 0,
+    )
+    .map((l) => ({ subject_key: `lead:${l.id}`, lead_id: l.id, trigger_at: l.created_at }));
+}
+
+async function applicationState(db: Db, orgId: string, run: RunRow, ws: Ws): Promise<RunState> {
+  const triggerAt = run.trigger_at ?? run.started_at;
+  const { data: byId } = await db
+    .from("calls")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("lead_id", run.lead_id)
+    .limit(1);
+  let booked = !!byId?.length;
+  const email = normalizeEmail(run.leads?.email);
+  if (!booked && email) {
+    const { data: byEmail } = await db
+      .from("calls")
+      .select("id")
+      .eq("org_id", orgId)
+      .ilike(
+        "lead_email",
+        email.replace(/[\\%_]/g, (c) => `\\${c}`),
+      )
+      .limit(1);
+    booked = !!byEmail?.length;
+  }
+  if (booked) return { go: false, status: "stopped", reason: "They booked a call" };
+
+  const threads = await leadThreadIds(db, orgId, run.lead_id);
+  let teamReached = !!run.leads?.claim_worked_at;
+  if (threads.length) {
+    const { data: msgs } = await db
+      .from("crm_communication_messages")
+      .select("direction, created_by, created_at")
+      .in("thread_id", threads)
+      .gte("created_at", triggerAt)
+      .limit(200);
+    const list = (msgs ?? []) as Array<{ direction: string; created_by: string | null }>;
+    if (list.some((m) => m.direction === "inbound"))
+      return { go: false, status: "stopped", reason: "They replied" };
+    teamReached ||= list.some((m) => m.direction === "outbound" && !!m.created_by);
+  }
+  if (!teamReached) {
+    const { data: dials } = await db
+      .from("crm_call_sessions")
+      .select("id")
+      .eq("org_id", orgId)
+      .eq("legacy_lead_id", run.lead_id)
+      .limit(1);
+    teamReached = !!dials?.length;
+  }
+  return {
+    go: true,
+    triggerAt,
+    callAt: null,
+    email: run.leads?.email ?? null,
+    vars: baseVars(run, ws),
+    skipSms: teamReached ? "Someone on the team already reached out." : undefined,
+  };
+}
+
+/* Payment failed, and welcome ---------------------------------------- */
+
+const paymentVars = (run: RunRow, ws: Ws): Vars => {
+  const p = run.payments;
+  return {
+    ...baseVars(run, ws),
+    amount: p
+      ? formatAmount(p.original_amount_cents ?? p.amount_cents, p.original_currency ?? p.currency)
+      : null,
+    offer_name: run.clients?.offer_name?.trim() || p?.product_name?.trim() || null,
+  };
+};
+
+async function leadForPayment(
+  db: Db,
+  orgId: string,
+  p: { client_id: string | null; raw: { email?: string | null } | null },
+): Promise<string | null> {
+  if (p.client_id) {
+    const { data: c } = await db
+      .from("clients")
+      .select("lead_id, email")
+      .eq("org_id", orgId)
+      .eq("id", p.client_id)
+      .maybeSingle();
+    if (c?.lead_id) return c.lead_id as string;
+    const byClient = await leadForEmail(db, orgId, c?.email);
+    if (byClient) return byClient;
+  }
+  return leadForEmail(db, orgId, p.raw?.email);
+}
+
+type PaymentPick = {
+  id: string;
+  client_id: string | null;
+  collected_at: string;
+  raw: { email?: string | null } | null;
+};
+
+async function discoverFailedPayments(db: Db, auto: AutomationRow, now: Date): Promise<Subject[]> {
+  const { data, error } = await db
+    .from("payments")
+    .select("id, client_id, collected_at, raw")
+    .eq("org_id", auto.org_id)
+    .eq("status", "failed")
+    .gte("collected_at", since(auto, now))
+    .lte("collected_at", now.toISOString())
+    .order("collected_at")
+    .limit(500);
+  if (error) throw new Error(error.message);
+  const payments = (data ?? []) as PaymentPick[];
+  if (!payments.length) return [];
+  const leads = new Map<string, string | null>();
+  for (const p of payments) leads.set(p.id, await leadForPayment(db, auto.org_id, p));
+  const leadIds = [...new Set([...leads.values()].filter((x): x is string => !!x))];
+  if (!leadIds.length) return [];
+  const { data: runRows } = await db
+    .from("automation_runs")
+    .select("lead_id, payment_id, status, trigger_at, finished_at")
+    .eq("automation_id", auto.id)
+    .in("lead_id", leadIds);
+  const runs = (runRows ?? []) as Array<{
+    lead_id: string;
+    payment_id: string | null;
+    status: string;
+    trigger_at: string | null;
+    finished_at: string | null;
+  }>;
+  // One sequence per failure episode: a card that fails on every retry gets
+  // one sequence, not one per retry. A failure is covered when a sequence for
+  // the same person was already running at the time it happened.
+  const t = (iso: string | null) => (iso ? new Date(iso).getTime() : NaN);
+  const covered = (leadId: string, at: number) =>
+    runs.some(
+      (r) =>
+        r.lead_id === leadId &&
+        t(r.trigger_at) <= at &&
+        (r.status === "active" || t(r.finished_at) >= at),
+    );
+  const out: Subject[] = [];
+  for (const p of payments) {
+    const leadId = leads.get(p.id);
+    if (!leadId || runs.some((r) => r.payment_id === p.id)) continue;
+    if (covered(leadId, t(p.collected_at))) continue;
+    runs.push({
+      lead_id: leadId,
+      payment_id: p.id,
+      status: "active",
+      trigger_at: p.collected_at,
+      finished_at: null,
+    });
+    out.push({
+      subject_key: `payment:${p.id}`,
+      lead_id: leadId,
+      payment_id: p.id,
+      client_id: p.client_id,
+      trigger_at: p.collected_at,
+    });
+  }
+  return out;
+}
+
+async function failedPaymentState(db: Db, orgId: string, run: RunRow, ws: Ws): Promise<RunState> {
+  const p = run.payments;
+  if (!p) return { go: false, status: "stopped", reason: "The payment was removed" };
+  if (p.status === "paid" || p.status === "refunded")
+    return { go: false, status: "stopped", reason: "They paid" };
+  const triggerAt = run.trigger_at ?? run.started_at;
+  let later = db
+    .from("payments")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("status", "paid")
+    .gt("collected_at", triggerAt)
+    .limit(1);
+  const email = normalizeEmail(p.raw?.email);
+  if (p.client_id) later = later.eq("client_id", p.client_id);
+  else if (email) later = later.ilike("raw->>email", email);
+  else later = null;
+  if (later) {
+    const { data } = await later;
+    if (data?.length) return { go: false, status: "stopped", reason: "They paid" };
+  }
+  return {
+    go: true,
+    triggerAt,
+    callAt: null,
+    email: run.leads?.email ?? run.clients?.email ?? p.raw?.email ?? null,
+    vars: paymentVars(run, ws),
+  };
+}
+
+async function discoverNewClients(db: Db, auto: AutomationRow, now: Date): Promise<Subject[]> {
+  const { data, error } = await db
+    .from("payments")
+    .select("id, client_id, collected_at, raw")
+    .eq("org_id", auto.org_id)
+    .eq("status", "paid")
+    .not("client_id", "is", null)
+    .gte("collected_at", since(auto, now))
+    .lte("collected_at", now.toISOString())
+    .order("collected_at")
+    .limit(500);
+  if (error) throw new Error(error.message);
+  const out: Subject[] = [];
+  const seen = new Set<string>();
+  for (const p of (data ?? []) as PaymentPick[]) {
+    if (!p.client_id || seen.has(p.client_id)) continue;
+    seen.add(p.client_id);
+    // Only their first payment makes them new.
+    const { data: first } = await db
+      .from("payments")
+      .select("id")
+      .eq("org_id", auto.org_id)
+      .eq("client_id", p.client_id)
+      .eq("status", "paid")
+      .order("collected_at")
+      .limit(1);
+    if (first?.[0]?.id !== p.id) continue;
+    const leadId = await leadForPayment(db, auto.org_id, p);
+    if (!leadId) continue;
+    out.push({
+      subject_key: `client:${p.client_id}`,
+      lead_id: leadId,
+      payment_id: p.id,
+      client_id: p.client_id,
+      trigger_at: p.collected_at,
+    });
+  }
+  return out;
+}
+
+const RECIPE_RUNNERS: Record<
+  Recipe,
+  {
+    discover: (db: Db, auto: AutomationRow, now: Date) => Promise<Subject[]>;
+    state: (db: Db, orgId: string, run: RunRow, ws: Ws, now: Date) => Promise<RunState>;
+  }
+> = {
+  call_reminders: {
+    discover: discoverCalls,
+    state: (db, _o, run, ws, now) => callState(db, run, ws, now),
+  },
+  applied_not_booked: {
+    discover: discoverApplications,
+    state: (db, o, run, ws) => applicationState(db, o, run, ws),
+  },
+  payment_failed: {
+    discover: discoverFailedPayments,
+    state: (db, o, run, ws) => failedPaymentState(db, o, run, ws),
+  },
+  welcome: {
+    discover: discoverNewClients,
+    state: async (_db, _o, run, ws) => ({
+      go: true,
+      triggerAt: run.trigger_at ?? run.started_at,
+      callAt: null,
+      email: run.leads?.email ?? run.clients?.email ?? run.payments?.raw?.email ?? null,
+      vars: paymentVars(run, ws),
+    }),
+  },
+};
+
+/* The shared step loop ---------------------------------------------- */
+
+async function finishRun(
+  db: Db,
+  runId: string,
+  now: Date,
+  status: "done" | "stopped",
+  reason?: string,
+) {
   await db
     .from("automation_runs")
-    .update({ status, stop_reason: reason ?? null, finished_at: new Date().toISOString() })
+    .update({ status, stop_reason: reason ?? null, finished_at: now.toISOString() })
     .eq("id", runId)
     .eq("status", "active");
 }
@@ -129,48 +567,52 @@ async function record(
   return data.id as string;
 }
 
-async function runCallReminders(
+const SUBJECT_NOUN: Record<Recipe, string> = {
+  call_reminders: "call",
+  applied_not_booked: "lead",
+  payment_failed: "payment",
+  welcome: "client",
+};
+
+function missingReason(field: string, recipe: Recipe): string {
+  if (field === "call_day" || field === "call_time")
+    return "Set the business time zone in Settings: the message uses the call's time.";
+  if (field === "booking_link")
+    return "Add your booking link in Settings (Scheduling): the message uses {booking_link}.";
+  const what = FIELDS[field as keyof typeof FIELDS] ?? field;
+  return `Nothing to fill {${field}} (${what.toLowerCase()}) for this ${SUBJECT_NOUN[recipe]}.`;
+}
+
+async function runRecipe(
   db: Db,
   auto: AutomationRow,
   now: Date,
   providers: Providers,
 ): Promise<{ sent: number; skipped: number; failed: number }> {
   const counts = { sent: 0, skipped: 0, failed: 0 };
-  const steps = effectiveSteps("call_reminders", auto.steps);
+  const runner = RECIPE_RUNNERS[auto.recipe];
+  const steps = effectiveSteps(auto.recipe, auto.steps);
   const enabledAt = new Date(auto.enabled_at ?? now).toISOString();
-  const nowIso = now.toISOString();
 
-  // Start a run for each booked call still ahead: every one booked since the
-  // recipe was turned on, and the ones coming up soon that were booked before.
-  const { data: calls, error } = await db
-    .from("calls")
-    .select("id, lead_id")
-    .eq("org_id", auto.org_id)
-    .eq("status", "booked")
-    .eq("cancelled", false)
-    .not("lead_id", "is", null)
-    .gt("scheduled_for", nowIso)
-    .or(
-      `created_at.gte.${enabledAt},scheduled_for.lte.${new Date(now.getTime() + LOOKAHEAD_MS).toISOString()}`,
-    )
-    .limit(500);
-  if (error) throw new Error(error.message);
-  const newRuns = ((calls ?? []) as Array<{ id: string; lead_id: string }>).map((c) => ({
-    org_id: auto.org_id,
-    automation_id: auto.id,
-    lead_id: c.lead_id,
-    call_id: c.id,
-  }));
-  if (newRuns.length)
-    await db
-      .from("automation_runs")
-      .upsert(newRuns, { onConflict: "automation_id,call_id", ignoreDuplicates: true });
+  const subjects = await runner.discover(db, auto, now);
+  if (subjects.length)
+    await db.from("automation_runs").upsert(
+      subjects.map((s) => ({
+        org_id: auto.org_id,
+        automation_id: auto.id,
+        lead_id: s.lead_id,
+        subject_key: s.subject_key,
+        trigger_at: s.trigger_at,
+        call_id: s.call_id ?? null,
+        payment_id: s.payment_id ?? null,
+        client_id: s.client_id ?? null,
+      })),
+      { onConflict: "automation_id,subject_key", ignoreDuplicates: true },
+    );
 
   const { data: runRows } = await db
     .from("automation_runs")
-    .select(
-      "id, lead_id, call_id, calls(id, scheduled_for, status, cancelled, created_at, closer_name, meeting_link, lead_email), leads(full_name, email)",
-    )
+    .select(RUN_SELECT)
     .eq("automation_id", auto.id)
     .eq("status", "active")
     .limit(500);
@@ -193,50 +635,35 @@ async function runCallReminders(
   const meta = {
     source: "automation",
     automation_id: auto.id,
-    automation: RECIPE_INFO.call_reminders.name,
+    automation: RECIPE_INFO[auto.recipe].name,
   };
 
   for (const run of runs) {
-    const call = run.calls;
-    if (!call || call.cancelled) {
-      await finishRun(db, run.id, "stopped", "Call cancelled");
-      continue;
-    }
-    if (!call.scheduled_for || new Date(call.scheduled_for) <= now) {
-      // Whatever never went out had its moment pass.
-      for (const s of steps)
-        if (!done.has(`${run.id}:${s.id}`))
-          await record(
-            db,
-            { org_id: auto.org_id, run_id: run.id, step_id: s.id, channel: s.channel },
-            "skipped",
-            "The call had already started.",
-          );
-      await finishRun(db, run.id, "done");
-      continue;
-    }
-    if (call.status !== "booked") {
-      await finishRun(db, run.id, "stopped", `Call is ${call.status.replace(/_/g, " ")}`);
+    const st = await runner.state(db, auto.org_id, run, ws, now);
+    if (!st.go) {
+      if (st.skipRest)
+        for (const s of steps)
+          if (!done.has(`${run.id}:${s.id}`))
+            await record(
+              db,
+              { org_id: auto.org_id, run_id: run.id, step_id: s.id, channel: s.channel },
+              "skipped",
+              st.skipRest,
+            );
+      await finishRun(db, run.id, now, st.status, st.reason);
       continue;
     }
 
-    const vars = callVars({
-      leadName: run.leads?.full_name ?? null,
-      businessName: ws.businessName,
-      closerName: call.closer_name,
-      meetingLink: call.meeting_link,
-      scheduledFor: call.scheduled_for,
-      timeZone: ws.timeZone,
-    });
     let pending = 0;
     for (const step of steps) {
       if (done.has(`${run.id}:${step.id}`)) continue;
       const key = { org_id: auto.org_id, run_id: run.id, step_id: step.id, channel: step.channel };
       const d = stepDecision(step, {
         now,
-        triggerAt: call.created_at,
-        callAt: call.scheduled_for,
+        triggerAt: st.triggerAt,
+        callAt: st.callAt,
         enabledAt,
+        beforeOnReason: st.beforeOnReason,
       });
       if (d.do === "wait") {
         pending++;
@@ -246,16 +673,16 @@ async function runCallReminders(
         if (await record(db, key, "skipped", d.reason)) counts.skipped++;
         continue;
       }
-      const body = renderTemplate(step.body, vars);
-      const subject = renderTemplate(step.subject ?? "", vars);
+      if (step.channel === "sms" && st.skipSms) {
+        if (await record(db, key, "skipped", st.skipSms)) counts.skipped++;
+        continue;
+      }
+      const body = renderTemplate(step.body, st.vars);
+      const subject = renderTemplate(step.subject ?? "", st.vars);
       const missing = [...new Set([...body.missing, ...subject.missing])];
       if (missing.length) {
-        const what = FIELDS[missing[0] as keyof typeof FIELDS] ?? missing[0];
-        const reason =
-          missing[0] === "call_day" || missing[0] === "call_time"
-            ? "Set the business time zone in Settings: the message uses the call's time."
-            : `Nothing to fill {${missing[0]}} (${what.toLowerCase()}) for this call.`;
-        if (await record(db, key, "skipped", reason)) counts.skipped++;
+        if (await record(db, key, "skipped", missingReason(missing[0], auto.recipe)))
+          counts.skipped++;
         continue;
       }
       const claim = await record(db, key, "sending");
@@ -291,7 +718,7 @@ async function runCallReminders(
             db,
             {
               orgId: auto.org_id,
-              to: run.leads?.email ?? call.lead_email ?? "",
+              to: st.email ?? "",
               subject: subject.text,
               body: body.text,
               leadId: run.lead_id,
@@ -314,7 +741,7 @@ async function runCallReminders(
         .eq("id", claim);
       counts[outcome]++;
     }
-    if (!pending) await finishRun(db, run.id, "done");
+    if (!pending) await finishRun(db, run.id, now, "done");
   }
   return counts;
 }
@@ -324,21 +751,24 @@ export async function processAutomations(
   db: Db,
   now: Date = new Date(),
   providers: Providers = {},
+  /** Only this workspace (tests, which share one database, run side by side). */
+  scope: { orgId?: string } = {},
 ): Promise<{ sent: number; skipped: number; failed: number; errors: string[] }> {
   const total = { sent: 0, skipped: 0, failed: 0, errors: [] as string[] };
-  const { data, error } = await db
+  let q = db
     .from("automations")
     .select("id, org_id, recipe, enabled, steps, enabled_at")
     .eq("enabled", true);
+  if (scope.orgId) q = q.eq("org_id", scope.orgId);
+  const { data, error } = await q;
   if (error) throw new Error(error.message);
   for (const auto of (data ?? []) as AutomationRow[]) {
+    if (!(RECIPES as readonly string[]).includes(auto.recipe)) continue;
     try {
-      if (auto.recipe === "call_reminders") {
-        const c = await runCallReminders(db, auto, now, providers);
-        total.sent += c.sent;
-        total.skipped += c.skipped;
-        total.failed += c.failed;
-      }
+      const c = await runRecipe(db, auto, now, providers);
+      total.sent += c.sent;
+      total.skipped += c.skipped;
+      total.failed += c.failed;
     } catch (err) {
       total.errors.push(
         `${auto.org_id}/${auto.recipe}: ${err instanceof Error ? err.message : String(err)}`,
@@ -554,7 +984,13 @@ export async function listAutomations(db: Db, orgId: string, userId: string, now
       recent,
     });
   }
-  return { automations: out, canEdit, channels: { sms: !!line?.length, email: !!domain?.length } };
+  const ws = await workspaceContext(db, orgId);
+  return {
+    automations: out,
+    canEdit,
+    channels: { sms: !!line?.length, email: !!domain?.length },
+    setup: { bookingLink: !!ws.bookingLink, timeZone: !!ws.timeZone },
+  };
 }
 
 async function upsertAutomation(
@@ -583,12 +1019,12 @@ export async function saveAutomationSteps(
     when:
       s.when.kind === "on_trigger"
         ? { kind: "on_trigger" }
-        : { kind: "before_call", minutes: s.when.minutes },
+        : { kind: s.when.kind, minutes: s.when.minutes },
     ...(s.channel === "email" ? { subject: (s.subject ?? "").trim() } : {}),
     body: s.body.trim(),
   })) as Step[];
   if (!steps.length) throw new Error("Keep at least one step, or turn the automation off.");
-  const problems = stepProblems(steps);
+  const problems = stepProblems(steps, input.recipe);
   if (problems.length) throw new Error(problems[0]);
   await upsertAutomation(db, input.orgId, input.recipe, { steps, updated_by: input.userId });
 }

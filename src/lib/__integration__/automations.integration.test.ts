@@ -36,7 +36,7 @@ describe.skipIf(!isLocal)("call reminders", () => {
   let n = 1;
   const resend: Send = async (input) => {
     emails.push(input);
-    return { ok: true, id: `re_${n++}` };
+    return { ok: true, id: `re_reminders_${n++}` };
   };
   let sendblueAnswer: SendResult | null = null;
   const sendblue = async (i: { to: string; content: string; fromNumber: string }) => {
@@ -46,7 +46,8 @@ describe.skipIf(!isLocal)("call reminders", () => {
   };
   const providers = { sendblue, resend };
   const envBefore = { ...process.env };
-  const tick = (iso: string) => auto.processAutomations(admin, new Date(iso), providers);
+  const tick = (iso: string) =>
+    auto.processAutomations(admin, new Date(iso), providers, { orgId: ws.orgId });
 
   async function newLead(name: string, phone: string, email: string) {
     const { data, error } = await admin
@@ -124,12 +125,12 @@ describe.skipIf(!isLocal)("call reminders", () => {
         org_id: ws.orgId,
         provider: "resend",
         channel: "email",
-        address_value: "team@mail.brand.test",
+        address_value: "team@mail.reminders.test",
         display_name: "Brand Coaching",
         external_account_id: "dom_1",
         connection_status: "connected",
         is_default: true,
-        settings: { domain: "mail.brand.test", status: "verified", records: [] },
+        settings: { domain: "mail.reminders.test", status: "verified", records: [] },
       },
       {
         org_id: ws.orgId,

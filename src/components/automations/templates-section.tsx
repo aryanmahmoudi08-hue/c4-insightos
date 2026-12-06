@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { FIELDS } from "@/lib/automations";
+import { FIELDS, TEMPLATE_FIELDS } from "@/lib/automations";
 import { deleteTemplateFn, listTemplatesFn, saveTemplateFn } from "@/lib/automations.functions";
 
 type Draft = {
@@ -126,7 +126,7 @@ export function TemplatesSection({ orgId, canEdit }: { orgId: string; canEdit: b
             onChange={(e) => setDraft({ ...draft, body: e.target.value })}
           />
           <div className="flex flex-wrap gap-1">
-            {Object.entries(FIELDS).map(([f, label]) => (
+            {TEMPLATE_FIELDS.map((f) => [f, FIELDS[f]] as const).map(([f, label]) => (
               <button
                 key={f}
                 type="button"

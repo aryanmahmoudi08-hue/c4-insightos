@@ -13,13 +13,20 @@
  *    call doesn't have (no meeting link, say) is skipped, never sent blank.
  */
 
-export const RECIPES = ["call_reminders"] as const;
+export const RECIPES = [
+  "call_reminders",
+  "applied_not_booked",
+  "payment_failed",
+  "welcome",
+] as const;
 export type Recipe = (typeof RECIPES)[number];
 
 export type StepWhen =
-  /** When the trigger happens (a call is booked). */
+  /** When the trigger happens (a call is booked, a payment fails...). */
   | { kind: "on_trigger" }
-  /** This many minutes before the call starts. */
+  /** This many minutes after the trigger. */
+  | { kind: "after_trigger"; minutes: number }
+  /** This many minutes before the call starts (call recipes only). */
   | { kind: "before_call"; minutes: number };
 
 export type Step = {
@@ -34,15 +41,40 @@ export type Step = {
 export type RecipeInfo = {
   name: string;
   trigger: string;
+  /** What "on_trigger" reads as in the editor: "When booked". */
+  onTrigger: string;
   stops: string;
+  /** Whether steps can be timed before a call. */
+  hasCall: boolean;
+  /** The {fields} its messages can use. */
+  fields: readonly Field[];
+  /** What turning it on starts, for the confirm prompt. */
+  turnOn: string;
   defaultSteps: Step[];
 };
+
+const LEAD_FIELDS = ["first_name", "full_name", "business_name", "booking_link"] as const;
+const CALL_FIELDS = [
+  ...LEAD_FIELDS,
+  "closer_name",
+  "call_day",
+  "call_time",
+  "call_link",
+] as const satisfies readonly Field[];
+/** What Inbox templates can fill: the lead, the workspace and their next call. */
+export const TEMPLATE_FIELDS: readonly Field[] = CALL_FIELDS;
+const PAYMENT_FIELDS = [...LEAD_FIELDS, "amount", "offer_name"] as const satisfies readonly Field[];
 
 export const RECIPE_INFO: Record<Recipe, RecipeInfo> = {
   call_reminders: {
     name: "Call reminders",
     trigger: "A call is booked",
+    onTrigger: "When booked",
     stops: "Stops if the call is cancelled or no longer booked. Moved calls follow the new time.",
+    hasCall: true,
+    fields: CALL_FIELDS,
+    turnOn:
+      "Leads with booked calls start getting these texts and emails. Calls booked before now only get the reminders still ahead of them, never a late one.",
     defaultSteps: [
       {
         id: "confirm",
@@ -65,6 +97,88 @@ export const RECIPE_INFO: Record<Recipe, RecipeInfo> = {
       },
     ],
   },
+  applied_not_booked: {
+    name: "Applied, not booked",
+    trigger: "A full application comes in",
+    onTrigger: "When they apply",
+    stops:
+      "Stops when they book a call or reply. Texts are skipped if someone on the team already reached out.",
+    hasCall: false,
+    fields: LEAD_FIELDS,
+    turnOn:
+      "People who apply from now on and don't book get these. Nobody who applied before now gets anything.",
+    defaultSteps: [
+      {
+        id: "book_email",
+        channel: "email",
+        when: { kind: "after_trigger", minutes: 60 },
+        subject: "Grab a time, {first_name}",
+        body: "Hi {first_name},\n\nThanks for applying to {business_name}. The next step is a short call to see if it's a fit.\n\nPick a time here: {booking_link}\n\nIf none of the times work, reply to this email.\n\n{business_name}",
+      },
+      {
+        id: "book_text",
+        channel: "sms",
+        when: { kind: "after_trigger", minutes: 120 },
+        body: "Hi {first_name}, it's {business_name}. Saw your application come through. Want me to send you the link to book your call?",
+      },
+      {
+        id: "next_day",
+        channel: "email",
+        when: { kind: "after_trigger", minutes: 24 * 60 },
+        subject: "Still want to chat?",
+        body: "Hi {first_name},\n\nMaking sure this didn't get buried. You can book your call here: {booking_link}\n\n{business_name}",
+      },
+    ],
+  },
+  payment_failed: {
+    name: "Payment failed",
+    trigger: "A payment fails",
+    onTrigger: "When it fails",
+    stops: "Stops when they pay. One at a time per person, however many retries fail.",
+    hasCall: false,
+    fields: PAYMENT_FIELDS,
+    turnOn: "Payments that fail from now on get these. Earlier failures get nothing.",
+    defaultSteps: [
+      {
+        id: "failed_email",
+        channel: "email",
+        when: { kind: "on_trigger" },
+        subject: "Your payment didn't go through",
+        body: "Hi {first_name},\n\nYour payment of {amount} didn't go through. Could you take a look at the card on file?\n\nReply to this email if you'd like a hand.\n\n{business_name}",
+      },
+      {
+        id: "failed_text",
+        channel: "sms",
+        when: { kind: "after_trigger", minutes: 24 * 60 },
+        body: "Hi {first_name}, it's {business_name}. Your payment of {amount} didn't go through. Can you take a look? Reply here if you need a hand.",
+      },
+    ],
+  },
+  welcome: {
+    name: "Welcome",
+    trigger: "A new client's first payment comes in",
+    onTrigger: "When they pay",
+    stops: "Once per client.",
+    hasCall: false,
+    fields: PAYMENT_FIELDS,
+    turnOn:
+      "New clients whose first payment comes in from now on get these. Existing clients get nothing.",
+    defaultSteps: [
+      {
+        id: "welcome_email",
+        channel: "email",
+        when: { kind: "on_trigger" },
+        subject: "Welcome to {business_name}",
+        body: "Hi {first_name},\n\nWelcome to {business_name}. We're glad you're here.\n\nReply to this email any time you have a question. It comes straight to the team.\n\n{business_name}",
+      },
+      {
+        id: "welcome_text",
+        channel: "sms",
+        when: { kind: "after_trigger", minutes: 10 },
+        body: "Hi {first_name}, welcome to {business_name}! Save this number, it's the quickest way to reach us.",
+      },
+    ],
+  },
 };
 
 /* Message fields ------------------------------------------------------ */
@@ -73,10 +187,13 @@ export const FIELDS = {
   first_name: "Their first name",
   full_name: "Their full name",
   business_name: "Your workspace's name",
+  booking_link: "Your booking link (Settings, Scheduling)",
   closer_name: "Who they're meeting",
   call_day: "The call's day, e.g. Thursday, Dec 10",
   call_time: "The call's time with time zone, e.g. 2:00 PM EST",
   call_link: "The meeting link",
+  amount: "The payment's amount, e.g. $1,250",
+  offer_name: "What they bought",
 } as const;
 export type Field = keyof typeof FIELDS;
 
@@ -145,46 +262,80 @@ export function callVars(input: {
   };
 }
 
+/** "$1,250", or "$99.50" when there are cents. */
+export function formatAmount(
+  cents: number | null | undefined,
+  currency: string | null | undefined,
+) {
+  if (cents == null || !Number.isFinite(cents)) return null;
+  const whole = cents % 100 === 0;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: (currency || "USD").toUpperCase(),
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: whole ? 0 : 2,
+    }).format(cents / 100);
+  } catch {
+    return null; // an unknown currency code: leave the field empty rather than guess
+  }
+}
+
 /* Timing --------------------------------------------------------------- */
 
-/** How late an on-booking step may still go out. */
+/** How late an on-trigger step may still go out. */
 export const ON_TRIGGER_GRACE_MS = 2 * 3600_000;
 
-/** How late a before-the-call step may still go out: a quarter of its lead
- *  time, between 5 and 60 minutes. A day-before text an hour late is fine;
- *  an hour-before text 40 minutes late is not. */
+/** How late a timed step may still go out: a quarter of its delay, between
+ *  5 and 60 minutes. A day-before text an hour late is fine; an hour-before
+ *  text 40 minutes late is not. */
 export function beforeCallGraceMs(minutes: number): number {
   return Math.min(60, Math.max(5, Math.round(minutes / 4))) * 60_000;
 }
 
-export function stepDueAt(when: StepWhen, triggerAt: string, callAt: string): Date {
-  return when.kind === "on_trigger"
-    ? new Date(triggerAt)
-    : new Date(new Date(callAt).getTime() - when.minutes * 60_000);
+export function stepDueAt(when: StepWhen, triggerAt: string, callAt: string | null): Date {
+  if (when.kind === "on_trigger") return new Date(triggerAt);
+  if (when.kind === "after_trigger")
+    return new Date(new Date(triggerAt).getTime() + when.minutes * 60_000);
+  return new Date(new Date(callAt ?? NaN).getTime() - when.minutes * 60_000);
 }
 
 export type Decision = { do: "wait" } | { do: "send" } | { do: "skip"; reason: string };
 
 export function stepDecision(
   step: Pick<Step, "when">,
-  ctx: { now: Date; triggerAt: string; callAt: string; enabledAt: string },
+  ctx: {
+    now: Date;
+    triggerAt: string;
+    callAt?: string | null;
+    enabledAt: string;
+    /** Why a step whose trigger came before turn-on is skipped. */
+    beforeOnReason?: string;
+  },
 ): Decision {
   const now = ctx.now.getTime();
-  const callAt = new Date(ctx.callAt).getTime();
-  const due = stepDueAt(step.when, ctx.triggerAt, ctx.callAt).getTime();
-  if (now >= callAt) return { do: "skip", reason: "The call had already started." };
-  if (step.when.kind === "on_trigger") {
-    if (new Date(ctx.triggerAt).getTime() < new Date(ctx.enabledAt).getTime())
-      return { do: "skip", reason: "Booked before this automation was turned on." };
-    if (now - due > ON_TRIGGER_GRACE_MS) return { do: "skip", reason: "Too late to send." };
-    return { do: "send" };
-  }
+  const trigger = new Date(ctx.triggerAt).getTime();
+  const callAt = ctx.callAt ? new Date(ctx.callAt).getTime() : null;
+  if (callAt != null && now >= callAt)
+    return { do: "skip", reason: "The call had already started." };
+  if (step.when.kind === "before_call" && callAt == null)
+    return { do: "skip", reason: "There's no call to time it by." };
+  if (trigger < new Date(ctx.enabledAt).getTime() && step.when.kind !== "before_call")
+    return {
+      do: "skip",
+      reason: ctx.beforeOnReason ?? "Happened before this automation was turned on.",
+    };
+  const due = stepDueAt(step.when, ctx.triggerAt, ctx.callAt ?? null).getTime();
+  if (step.when.kind === "on_trigger")
+    return now - due > ON_TRIGGER_GRACE_MS
+      ? { do: "skip", reason: "Too late to send." }
+      : { do: "send" };
   if (now < due) return { do: "wait" };
   if (now - due > beforeCallGraceMs(step.when.minutes))
     return {
       do: "skip",
       reason:
-        new Date(ctx.triggerAt).getTime() > due
+        step.when.kind === "before_call" && trigger > due
           ? "Booked after this reminder's time."
           : "Too late to send.",
     };
@@ -193,12 +344,13 @@ export function stepDecision(
 
 /* Editing --------------------------------------------------------------- */
 
-export const MIN_BEFORE_MINUTES = 5;
-export const MAX_BEFORE_MINUTES = 7 * 24 * 60;
+export const MIN_DELAY_MINUTES = 5;
+export const MAX_DELAY_MINUTES = 7 * 24 * 60;
 export const MAX_STEPS = 6;
 
 /** What's wrong with a recipe's steps, in words for the editor. Empty = fine. */
-export function stepProblems(steps: Step[]): string[] {
+export function stepProblems(steps: Step[], recipe: Recipe = "call_reminders"): string[] {
+  const info = RECIPE_INFO[recipe];
   const problems: string[] = [];
   if (steps.length > MAX_STEPS) problems.push(`Up to ${MAX_STEPS} steps.`);
   const ids = new Set<string>();
@@ -210,25 +362,36 @@ export function stepProblems(steps: Step[]): string[] {
     if (s.channel === "email" && !s.subject?.trim()) problems.push(`${n}: add a subject.`);
     if (s.channel === "sms" && s.body.length > 1000)
       problems.push(`${n}: texts up to 1000 characters.`);
-    if (s.when.kind === "before_call") {
+    if (s.when.kind === "before_call" && !info.hasCall)
+      problems.push(`${n}: there's no call to time it by.`);
+    if (s.when.kind !== "on_trigger") {
       const m = s.when.minutes;
-      if (!Number.isInteger(m) || m < MIN_BEFORE_MINUTES || m > MAX_BEFORE_MINUTES)
-        problems.push(`${n}: between ${MIN_BEFORE_MINUTES} minutes and 7 days before the call.`);
+      if (!Number.isInteger(m) || m < MIN_DELAY_MINUTES || m > MAX_DELAY_MINUTES)
+        problems.push(
+          `${n}: between ${MIN_DELAY_MINUTES} minutes and 7 days ${s.when.kind === "before_call" ? "before the call" : "after"}.`,
+        );
     }
-    const unknown = fieldsIn(`${s.subject ?? ""} ${s.body}`).filter((f) => !(f in FIELDS));
-    if (unknown.length) problems.push(`${n}: there's no {${unknown[0]}} field.`);
+    const allowed = new Set<string>(info.fields);
+    const bad = fieldsIn(`${s.subject ?? ""} ${s.body}`).filter((f) => !allowed.has(f));
+    if (bad.length)
+      problems.push(
+        bad[0] in FIELDS
+          ? `${n}: {${bad[0]}} isn't available in ${info.name}.`
+          : `${n}: there's no {${bad[0]}} field.`,
+      );
   });
   return problems;
 }
 
-/** "1 day before", "2 hours before", "30 minutes before", "When booked". */
-export function whenLabel(when: StepWhen): string {
-  if (when.kind === "on_trigger") return "When booked";
+/** "1 day before", "2 hours after", "30 minutes before", "When booked". */
+export function whenLabel(when: StepWhen, onTrigger = "When booked"): string {
+  if (when.kind === "on_trigger") return onTrigger;
   const m = when.minutes;
+  const dir = when.kind === "before_call" ? "before" : "after";
   const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  if (m % 1440 === 0) return `${unit(m / 1440, "day")} before`;
-  if (m % 60 === 0) return `${unit(m / 60, "hour")} before`;
-  return `${unit(m, "minute")} before`;
+  if (m % 1440 === 0) return `${unit(m / 1440, "day")} ${dir}`;
+  if (m % 60 === 0) return `${unit(m / 60, "hour")} ${dir}`;
+  return `${unit(m, "minute")} ${dir}`;
 }
 
 /** A reply that confirms the call: "C", "confirm", "yes", "Confirmed!" */

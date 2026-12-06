@@ -49,6 +49,7 @@ function Automations() {
                 a={a}
                 canEdit={q.data.canEdit}
                 channels={q.data.channels}
+                setup={q.data.setup}
               />
             ))}
             <TemplatesSection orgId={orgId} canEdit={q.data.canEdit} />
