@@ -359,7 +359,7 @@ function PaymentsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("scheduled_communications")
-        .select("id, client_id, trigger_type, channel, scheduled_for, send_status")
+        .select("id, client_id, trigger_type, channel, scheduled_for, send_status, error")
         .eq("org_id", orgId!)
         .order("scheduled_for", { ascending: true });
       if (error) throw error;
@@ -370,6 +370,7 @@ function PaymentsPage() {
         channel: string;
         scheduled_for: string;
         send_status: string;
+        error: string | null;
       }>;
     },
   });

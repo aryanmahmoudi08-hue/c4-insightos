@@ -8,6 +8,7 @@ import {
   CircleDollarSign,
   FileText,
   Film,
+  Mail,
   MousePointerClick,
   Phone,
   PhoneCall,
@@ -142,7 +143,68 @@ function Recording({ orgId, id }: { orgId: string; id: string }) {
   );
 }
 
+const EMAIL_STATUS: Record<string, string> = {
+  sending: "Sending",
+  sent: "Sent",
+  delivered: "Delivered",
+  opened: "Opened",
+  clicked: "Clicked a link",
+  bounced: "Bounced",
+  failed: "Not sent",
+};
+
+function Email({ m }: { m: Extract<ConvMessage, { kind: "email" }> }) {
+  const [open, setOpen] = useState(false);
+  const out = m.direction === "outbound";
+  const body = m.body ?? "";
+  const long = body.length > 600 || body.split("\n").length > 12;
+  const bad = m.status === "failed" || m.status === "bounced";
+  const meta = [
+    "Email",
+    out ? m.author : null,
+    time(m.at),
+    out ? (EMAIL_STATUS[m.status] ?? m.status) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div
+      className={cn("flex max-w-[85%] flex-col gap-0.5", out ? "ml-auto items-end" : "items-start")}
+    >
+      <div
+        className={cn(
+          "w-full rounded-xl border px-3 py-2 text-sm",
+          out ? "border-accent/50 bg-accent/10" : "border-border bg-muted/40",
+          bad && "opacity-70",
+        )}
+      >
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-medium">
+          <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{m.subject || "(no subject)"}</span>
+        </div>
+        <div className={cn("whitespace-pre-wrap leading-snug", long && !open && "line-clamp-[10]")}>
+          {body || <span className="text-muted-foreground">(no text)</span>}
+        </div>
+        {long && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="mt-1 text-2xs text-muted-foreground underline-offset-2 hover:underline"
+          >
+            {open ? "Show less" : "Show all"}
+          </button>
+        )}
+      </div>
+      <div className={cn("text-2xs", bad ? "text-destructive" : "text-muted-foreground")}>
+        {meta}
+        {bad && m.error ? ` · ${m.error}` : ""}
+      </div>
+    </div>
+  );
+}
+
 function Message({ m, orgId }: { m: ConvMessage; orgId: string }) {
+  if (m.kind === "email") return <Email m={m} />;
   if (m.kind === "note")
     return (
       <div className="rounded-lg border border-[color:var(--color-warning)]/40 bg-[color:var(--color-warning)]/[0.07] px-3 py-2 text-xs">

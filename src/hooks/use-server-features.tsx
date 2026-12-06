@@ -29,6 +29,7 @@ export const FEATURE_OFF_TEXT: Record<keyof ServerFeatures, string> = {
   ai: "AI isn't set up yet",
   calling: "Calling isn't set up yet",
   texting: "Texting isn't set up yet",
+  email: "Email isn't set up yet",
   metaAds: "Meta Ads isn't set up yet",
 };
 

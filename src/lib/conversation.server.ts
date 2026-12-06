@@ -7,6 +7,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildLeadJourney } from "./lead-journey";
 import { toE164 } from "./comms/phone";
+import { SUPPRESSED_TEXT, normalizeEmail, stripQuotedReply } from "./comms/email-rules";
 import { loadJourney } from "./lead-journey-load";
 import type { ConvMessage } from "./conversation";
 import {
@@ -163,15 +164,19 @@ export async function inboxList(
   const { data: latest } = threadIds.length
     ? await db
         .from("crm_communication_messages")
-        .select("thread_id, direction, body_text, created_at")
+        .select("thread_id, direction, subject, body_text, created_at")
         .in("thread_id", threadIds)
         .order("created_at", { ascending: false })
         .limit(Math.min(1000, threadIds.length * 3))
     : { data: [] };
-  const previewByThread = new Map<string, { direction: string; body_text: string | null }>();
+  const previewByThread = new Map<
+    string,
+    { direction: string; subject: string | null; body_text: string | null }
+  >();
   for (const m of (latest ?? []) as Array<{
     thread_id: string;
     direction: string;
+    subject: string | null;
     body_text: string | null;
   }>)
     if (!previewByThread.has(m.thread_id)) previewByThread.set(m.thread_id, m);
@@ -193,7 +198,9 @@ export async function inboxList(
       status: l.status,
       createdAt: l.created_at,
       lastAt: lastThread?.last_message_at ?? l.claim_worked_at ?? l.claimed_at ?? l.created_at,
-      preview: p ? `${p.direction === "outbound" ? "You: " : ""}${p.body_text ?? ""}` : null,
+      preview: p
+        ? `${p.direction === "outbound" ? "You: " : ""}${p.subject ? `${p.subject} · ` : ""}${p.body_text ?? ""}`
+        : null,
       unread: mine.reduce((n, t) => n + (t.unread_count ?? 0), 0),
       claim: {
         ...claim,
@@ -235,6 +242,10 @@ export type ConversationResult = {
     messages: ConvMessage[];
     hasReplied: boolean;
     optedOut: boolean;
+    /** Why email to them is blocked, or null. */
+    emailBlocked: string | null;
+    /** The subject of the latest email, for a reply. */
+    lastSubject: string | null;
   } | null;
 };
 
@@ -310,7 +321,9 @@ export async function loadConversation(
   const { data: msgRows } = threads.length
     ? await db
         .from("crm_communication_messages")
-        .select("id, thread_id, direction, status, body_text, created_at, created_by, metadata")
+        .select(
+          "id, thread_id, direction, status, subject, body_text, error_message, created_at, created_by, metadata",
+        )
         .in(
           "thread_id",
           threads.map((t) => t.id),
@@ -319,15 +332,22 @@ export async function loadConversation(
         .order("created_at", { ascending: false })
         .limit(500)
     : { data: [] };
-  const texts = (msgRows ?? []) as Array<{
+  type MsgRow = {
     id: string;
+    thread_id: string;
     direction: "inbound" | "outbound";
     status: string;
+    subject: string | null;
     body_text: string | null;
+    error_message: string | null;
     created_at: string;
     created_by: string | null;
     metadata: Record<string, unknown> | null;
-  }>;
+  };
+  const emailThreads = new Set(threads.filter((t) => t.channel === "email").map((t) => t.id));
+  const allMsgs = (msgRows ?? []) as MsgRow[];
+  const texts = allMsgs.filter((m) => !emailThreads.has(m.thread_id));
+  const emails = allMsgs.filter((m) => emailThreads.has(m.thread_id));
   const calls = (callsRes.data ?? []) as Array<{
     id: string;
     direction: "inbound" | "outbound";
@@ -353,7 +373,7 @@ export async function loadConversation(
   ];
   const [people, blastsRes] = await Promise.all([
     displayNames(db, [
-      ...texts.map((t) => t.created_by),
+      ...allMsgs.map((t) => t.created_by),
       ...calls.map((c) => c.created_by),
       ...notes.map((n) => n.author_id),
     ]),
@@ -383,6 +403,17 @@ export async function loadConversation(
         typeof t.metadata?.blast_id === "string"
           ? (blastName.get(t.metadata.blast_id as string) ?? "SMS blast")
           : null,
+    })),
+    ...emails.map((e): ConvMessage => ({
+      kind: "email",
+      id: e.id,
+      at: e.created_at,
+      direction: e.direction,
+      subject: e.subject,
+      body: e.direction === "inbound" ? stripQuotedReply(e.body_text) : e.body_text,
+      status: e.status,
+      error: e.error_message,
+      author: e.direction === "outbound" ? nameOf(e.created_by) : null,
     })),
     ...calls.map((c): ConvMessage => ({
       kind: "call",
@@ -435,6 +466,22 @@ export async function loadConversation(
     }
   }
 
+  // Whether email to them is blocked (unsubscribed, bounced, spam report).
+  let emailBlocked: string | null = null;
+  {
+    const addr = normalizeEmail(lead.email);
+    if (addr) {
+      const { data: sup } = await db
+        .from("email_suppressions")
+        .select("reason")
+        .eq("org_id", orgId)
+        .eq("email", addr)
+        .maybeSingle();
+      emailBlocked = sup ? (SUPPRESSED_TEXT[sup.reason as string] ?? SUPPRESSED_TEXT.manual) : null;
+    }
+  }
+  const lastEmail = [...emails].find((e) => e.subject);
+
   const { steps, summary } = buildLeadJourney(journeyInput);
   return {
     ...base,
@@ -444,6 +491,8 @@ export async function loadConversation(
       messages,
       hasReplied: texts.some((t) => t.direction === "inbound"),
       optedOut,
+      emailBlocked,
+      lastSubject: lastEmail?.subject ?? null,
     },
   };
 }

@@ -6,6 +6,7 @@ describe("serverFeatures", () => {
     const f = serverFeatures({});
     expect(f.ai).toBe(false);
     expect(f.metaAds).toBe(false);
+    expect(typeof f.email).toBe("boolean");
   });
 
   it("turns AI on with its key, and Meta only with both of its keys", () => {

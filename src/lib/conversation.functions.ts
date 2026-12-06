@@ -95,6 +95,18 @@ export const sendLeadTextFn = createServerFn({ method: "POST" })
     return sendLeadText({ ...data, userId: context.userId });
   });
 
+export const sendLeadEmailFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    OrgLead.extend({ subject: z.string().max(200), body: z.string().max(20_000) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await gate(data.orgId, context.userId, "edit");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { sendLeadEmail } = await import("./comms/lead-email.server");
+    return sendLeadEmail(supabaseAdmin, { ...data, userId: context.userId });
+  });
+
 export const addLeadNoteFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => OrgLead.extend({ body: z.string().max(4000) }).parse(d))

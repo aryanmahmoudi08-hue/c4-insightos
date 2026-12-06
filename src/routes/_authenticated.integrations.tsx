@@ -1,6 +1,7 @@
 import { hasProcessorMark, ProcessorMark } from "@/components/processor-logo";
 import { createFileRoute } from "@tanstack/react-router";
 import { CommsSetupPanel } from "@/components/comms-setup-panel";
+import { EmailSetupPanel } from "@/components/email-setup-panel";
 import { useEffect, useState, type CSSProperties } from "react";
 import {
   CalendarDays,
@@ -394,6 +395,17 @@ function IntegrationsPage() {
               subtitle="Twilio for the dialer, Sendblue for texts and blasts. Setup steps: docs/twilio-sendblue-setup.md"
             />
             <CommsSetupPanel orgId={orgId} isAdmin={isAdmin} />
+          </section>
+        )}
+
+        {orgId && (
+          <section className="space-y-3">
+            <SlimHeader
+              icon={<PlugZap />}
+              title="Email"
+              subtitle="Resend sends from your own domain and brings replies back. Setup steps: docs/email-setup.md"
+            />
+            <EmailSetupPanel orgId={orgId} isAdmin={isAdmin} />
           </section>
         )}
 

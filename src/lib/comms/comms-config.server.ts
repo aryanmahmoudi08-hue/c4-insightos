@@ -21,6 +21,14 @@
  *                           webhook URL registered with Sendblue, and a
  *                           callback without it is rejected
  *   (base URL: TWILIO_WEBHOOK_BASE_URL, else APP_URL, else Vercel's domain)
+ *
+ * Resend (email)
+ *   RESEND_API_KEY          re_…  a Full access key: Ascend OS adds and checks
+ *                           each workspace's sending domain through it
+ *   RESEND_WEBHOOK_SECRET   whsec_…  the signing secret of the webhook added
+ *                           in Resend for /api/public/resend; deliveries,
+ *                           bounces and replies are verified with it
+ *   (unsubscribe links use the same base URL as above)
  */
 
 const env = (k: string) => (process.env[k] ?? "").trim();
@@ -94,6 +102,30 @@ export function sendblueConfig():
       apiKeyId: vals.SENDBLUE_API_KEY_ID,
       apiSecret: vals.SENDBLUE_API_SECRET,
       webhookSecret: vals.SENDBLUE_WEBHOOK_SECRET,
+      baseUrl: base!,
+    },
+  };
+}
+
+export type ResendConfig = { apiKey: string; webhookSecret: string; baseUrl: string };
+
+export function resendConfig():
+  { ok: true; config: ResendConfig } | { ok: false; missing: string[] } {
+  const base = publicBaseUrl();
+  const vals = {
+    RESEND_API_KEY: env("RESEND_API_KEY"),
+    RESEND_WEBHOOK_SECRET: env("RESEND_WEBHOOK_SECRET"),
+  };
+  const missing = Object.entries(vals)
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  if (!base) missing.push("TWILIO_WEBHOOK_BASE_URL or APP_URL");
+  if (missing.length) return { ok: false, missing };
+  return {
+    ok: true,
+    config: {
+      apiKey: vals.RESEND_API_KEY,
+      webhookSecret: vals.RESEND_WEBHOOK_SECRET,
       baseUrl: base!,
     },
   };

@@ -5849,7 +5849,9 @@ export type Database = {
           channel: string;
           client_id: string;
           created_at: string;
+          error: string | null;
           id: string;
+          message_id: string | null;
           org_id: string;
           scheduled_for: string;
           send_status: string;
@@ -5863,7 +5865,9 @@ export type Database = {
           channel: string;
           client_id: string;
           created_at?: string;
+          error?: string | null;
           id?: string;
+          message_id?: string | null;
           org_id: string;
           scheduled_for: string;
           send_status?: string;
@@ -5877,7 +5881,9 @@ export type Database = {
           channel?: string;
           client_id?: string;
           created_at?: string;
+          error?: string | null;
           id?: string;
+          message_id?: string | null;
           org_id?: string;
           scheduled_for?: string;
           send_status?: string;

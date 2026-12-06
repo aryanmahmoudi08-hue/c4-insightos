@@ -95,6 +95,18 @@ export async function runSchedulerTick(now: Date = new Date()) {
     tickErrors.push(`sms blasts: ${err instanceof Error ? err.message : String(err)}`);
   }
 
+  // Mentee reminders queued as email go out at their time (scheduled-email.server.ts).
+  let emailsSent = 0;
+  try {
+    const { resendConfig } = await import("./comms/comms-config.server");
+    if (resendConfig().ok) {
+      const { processScheduledEmails } = await import("./comms/scheduled-email.server");
+      emailsSent = (await processScheduledEmails(db, now)).sent;
+    }
+  } catch (err) {
+    tickErrors.push(`scheduled emails: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   const { data: subs, error } = await db
     .from("webhook_subscriptions")
     .select("org_id, event_types")
@@ -221,7 +233,14 @@ export async function runSchedulerTick(now: Date = new Date()) {
     results.push({ orgId, fired, skipped, errors });
   }
   if (tickErrors.length) console.error("scheduler:", tickErrors.join("; "));
-  return { at: now.toISOString(), retried, smsSent, errors: tickErrors, orgs: results };
+  return {
+    at: now.toISOString(),
+    retried,
+    smsSent,
+    emailsSent,
+    errors: tickErrors,
+    orgs: results,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -307,9 +326,7 @@ async function fireUnconfirmed(orgId: string, settings: NotificationSettingsT, n
         ...built.payload,
         alert_number: c.alert.n,
         alert_sequence: prior.length + 1,
-        reply_to: prior.length
-          ? { event_type: "call.unconfirmed", fire_key: prior[0] }
-          : undefined,
+        reply_to: prior.length ? { event_type: "call.unconfirmed", fire_key: prior[0] } : undefined,
         ping_role_ids: pingRoleIds(settings, c.alert.pings),
         touchpoint: tp,
         touchpoint_label: TOUCHPOINT_LABELS[tp],

@@ -78,5 +78,18 @@ describe("hasReplied", () => {
   it("is true once they've texted back", () => {
     expect(hasReplied([text("a", "2026-11-25T15:00:00Z")])).toBe(false);
     expect(hasReplied([text("b", "2026-11-25T15:00:00Z", "inbound")])).toBe(true);
+    const emailReply: ConvMessage = {
+      kind: "email",
+      id: "e",
+      at: "2026-11-25T15:00:00Z",
+      direction: "inbound",
+      subject: "Re: hi",
+      body: "Sure",
+      status: "received",
+      error: null,
+      author: null,
+    };
+    // An email reply doesn't lift the first-text rules: those are about texting.
+    expect(hasReplied([text("a", "2026-11-25T14:00:00Z"), emailReply])).toBe(false);
   });
 });

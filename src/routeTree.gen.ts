@@ -53,10 +53,12 @@ import { Route as LTokenRouteImport } from './routes/l.$token'
 import { Route as PcvTokenRouteImport } from './routes/pcv.$token'
 import { Route as ApiPublicCalendlyRouteImport } from './routes/api/public/calendly'
 import { Route as ApiPublicCloseRouteImport } from './routes/api/public/close'
+import { Route as ApiPublicEmailUnsubscribeRouteImport } from './routes/api/public/email-unsubscribe'
 import { Route as ApiPublicFanbasisRouteImport } from './routes/api/public/fanbasis'
 import { Route as ApiPublicHiringFormRouteImport } from './routes/api/public/hiring-form'
 import { Route as ApiPublicOnboardingFormRouteImport } from './routes/api/public/onboarding-form'
 import { Route as ApiPublicPaypalRouteImport } from './routes/api/public/paypal'
+import { Route as ApiPublicResendRouteImport } from './routes/api/public/resend'
 import { Route as ApiPublicSchedulerTickRouteImport } from './routes/api/public/scheduler-tick'
 import { Route as ApiPublicStripeRouteImport } from './routes/api/public/stripe'
 import { Route as ApiPublicTypeformRouteImport } from './routes/api/public/typeform'
@@ -300,6 +302,12 @@ const ApiPublicCloseRoute = ApiPublicCloseRouteImport.update({
   path: '/api/public/close',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicEmailUnsubscribeRoute =
+  ApiPublicEmailUnsubscribeRouteImport.update({
+    id: '/api/public/email-unsubscribe',
+    path: '/api/public/email-unsubscribe',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFanbasisRoute = ApiPublicFanbasisRouteImport.update({
   id: '/api/public/fanbasis',
   path: '/api/public/fanbasis',
@@ -318,6 +326,11 @@ const ApiPublicOnboardingFormRoute = ApiPublicOnboardingFormRouteImport.update({
 const ApiPublicPaypalRoute = ApiPublicPaypalRouteImport.update({
   id: '/api/public/paypal',
   path: '/api/public/paypal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicResendRoute = ApiPublicResendRouteImport.update({
+  id: '/api/public/resend',
+  path: '/api/public/resend',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicSchedulerTickRoute = ApiPublicSchedulerTickRouteImport.update({
@@ -439,10 +452,12 @@ export interface FileRoutesByFullPath {
   '/pcv/$token': typeof PcvTokenRoute
   '/api/public/calendly': typeof ApiPublicCalendlyRoute
   '/api/public/close': typeof ApiPublicCloseRoute
+  '/api/public/email-unsubscribe': typeof ApiPublicEmailUnsubscribeRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
   '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
+  '/api/public/resend': typeof ApiPublicResendRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
   '/api/public/typeform': typeof ApiPublicTypeformRoute
@@ -502,10 +517,12 @@ export interface FileRoutesByTo {
   '/pcv/$token': typeof PcvTokenRoute
   '/api/public/calendly': typeof ApiPublicCalendlyRoute
   '/api/public/close': typeof ApiPublicCloseRoute
+  '/api/public/email-unsubscribe': typeof ApiPublicEmailUnsubscribeRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
   '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
+  '/api/public/resend': typeof ApiPublicResendRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
   '/api/public/typeform': typeof ApiPublicTypeformRoute
@@ -567,10 +584,12 @@ export interface FileRoutesById {
   '/pcv/$token': typeof PcvTokenRoute
   '/api/public/calendly': typeof ApiPublicCalendlyRoute
   '/api/public/close': typeof ApiPublicCloseRoute
+  '/api/public/email-unsubscribe': typeof ApiPublicEmailUnsubscribeRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
   '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
+  '/api/public/resend': typeof ApiPublicResendRoute
   '/api/public/scheduler-tick': typeof ApiPublicSchedulerTickRoute
   '/api/public/stripe': typeof ApiPublicStripeRoute
   '/api/public/typeform': typeof ApiPublicTypeformRoute
@@ -632,10 +651,12 @@ export interface FileRouteTypes {
     | '/pcv/$token'
     | '/api/public/calendly'
     | '/api/public/close'
+    | '/api/public/email-unsubscribe'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
     | '/api/public/onboarding-form'
     | '/api/public/paypal'
+    | '/api/public/resend'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
     | '/api/public/typeform'
@@ -695,10 +716,12 @@ export interface FileRouteTypes {
     | '/pcv/$token'
     | '/api/public/calendly'
     | '/api/public/close'
+    | '/api/public/email-unsubscribe'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
     | '/api/public/onboarding-form'
     | '/api/public/paypal'
+    | '/api/public/resend'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
     | '/api/public/typeform'
@@ -759,10 +782,12 @@ export interface FileRouteTypes {
     | '/pcv/$token'
     | '/api/public/calendly'
     | '/api/public/close'
+    | '/api/public/email-unsubscribe'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
     | '/api/public/onboarding-form'
     | '/api/public/paypal'
+    | '/api/public/resend'
     | '/api/public/scheduler-tick'
     | '/api/public/stripe'
     | '/api/public/typeform'
@@ -792,10 +817,12 @@ export interface RootRouteChildren {
   PcvTokenRoute: typeof PcvTokenRoute
   ApiPublicCalendlyRoute: typeof ApiPublicCalendlyRoute
   ApiPublicCloseRoute: typeof ApiPublicCloseRoute
+  ApiPublicEmailUnsubscribeRoute: typeof ApiPublicEmailUnsubscribeRoute
   ApiPublicFanbasisRoute: typeof ApiPublicFanbasisRoute
   ApiPublicHiringFormRoute: typeof ApiPublicHiringFormRoute
   ApiPublicOnboardingFormRoute: typeof ApiPublicOnboardingFormRoute
   ApiPublicPaypalRoute: typeof ApiPublicPaypalRoute
+  ApiPublicResendRoute: typeof ApiPublicResendRoute
   ApiPublicSchedulerTickRoute: typeof ApiPublicSchedulerTickRoute
   ApiPublicStripeRoute: typeof ApiPublicStripeRoute
   ApiPublicTypeformRoute: typeof ApiPublicTypeformRoute
@@ -1122,6 +1149,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCloseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/email-unsubscribe': {
+      id: '/api/public/email-unsubscribe'
+      path: '/api/public/email-unsubscribe'
+      fullPath: '/api/public/email-unsubscribe'
+      preLoaderRoute: typeof ApiPublicEmailUnsubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fanbasis': {
       id: '/api/public/fanbasis'
       path: '/api/public/fanbasis'
@@ -1148,6 +1182,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/paypal'
       fullPath: '/api/public/paypal'
       preLoaderRoute: typeof ApiPublicPaypalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/resend': {
+      id: '/api/public/resend'
+      path: '/api/public/resend'
+      fullPath: '/api/public/resend'
+      preLoaderRoute: typeof ApiPublicResendRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/scheduler-tick': {
@@ -1338,10 +1379,12 @@ const rootRouteChildren: RootRouteChildren = {
   PcvTokenRoute: PcvTokenRoute,
   ApiPublicCalendlyRoute: ApiPublicCalendlyRoute,
   ApiPublicCloseRoute: ApiPublicCloseRoute,
+  ApiPublicEmailUnsubscribeRoute: ApiPublicEmailUnsubscribeRoute,
   ApiPublicFanbasisRoute: ApiPublicFanbasisRoute,
   ApiPublicHiringFormRoute: ApiPublicHiringFormRoute,
   ApiPublicOnboardingFormRoute: ApiPublicOnboardingFormRoute,
   ApiPublicPaypalRoute: ApiPublicPaypalRoute,
+  ApiPublicResendRoute: ApiPublicResendRoute,
   ApiPublicSchedulerTickRoute: ApiPublicSchedulerTickRoute,
   ApiPublicStripeRoute: ApiPublicStripeRoute,
   ApiPublicTypeformRoute: ApiPublicTypeformRoute,

@@ -1,6 +1,5 @@
 /**
- * One lead's conversation: every message (texts, calls, team notes, later
- * email) and every step of their journey, in one thread ordered by time.
+ * One lead's conversation: every message (texts, emails, calls, team notes) and every step of their journey, in one thread ordered by time.
  * Pure, so the merging and folding are tested directly.
  *
  * Messages get bubbles. Journey steps (applied, booked, paid…) are quiet
@@ -26,6 +25,19 @@ export type ConvMessage =
       author: string | null;
       /** Sent as part of a blast, with its name. */
       blast: string | null;
+    }
+  | {
+      kind: "email";
+      id: string;
+      at: string;
+      direction: "inbound" | "outbound";
+      subject: string | null;
+      /** A reply without the quoted email under it. */
+      body: string | null;
+      status: string;
+      /** Why it failed or bounced, when it did. */
+      error: string | null;
+      author: string | null;
     }
   | {
       kind: "call";

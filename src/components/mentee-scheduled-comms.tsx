@@ -6,13 +6,16 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { daysBetween } from "@/lib/mentee-payments";
+import { useFeatureReady } from "@/hooks/use-server-features";
 
 /**
  * Renewal/payment-plan communications (spec section 6: "Proposal Sandbox
  * work[ing] from scheduled communication events — email/SMS triggered by
  * payment-plan due dates / renewal dates"). This is the trigger + queue
- * architecture; actual send stays "not connected" until a real email/SMS
- * provider secret exists (Resend/Twilio/etc. — never fabricated as sent).
+ * architecture. Email reminders queued while email is set up (Integrations ->
+ * Email) are sent by the scheduler at their time (scheduled-email.server.ts);
+ * SMS reminders stay "not connected" and are never shown as sent unless
+ * someone marks them sent by hand.
  */
 
 type Client = {
@@ -29,6 +32,7 @@ type ScheduledComm = {
   channel: string;
   scheduled_for: string;
   send_status: string;
+  error: string | null;
 };
 
 export function MenteeScheduledComms({
@@ -40,6 +44,7 @@ export function MenteeScheduledComms({
 }) {
   const qc = useQueryClient();
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const emailReady = useFeatureReady("email");
 
   const { data: scheduled = [] } = useQuery({
     queryKey: ["scheduled-communications", orgId],
@@ -47,7 +52,7 @@ export function MenteeScheduledComms({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("scheduled_communications")
-        .select("id, client_id, trigger_type, channel, scheduled_for, send_status")
+        .select("id, client_id, trigger_type, channel, scheduled_for, send_status, error")
         .eq("org_id", orgId!)
         .order("scheduled_for", { ascending: true });
       if (error) throw error;
@@ -106,6 +111,7 @@ export function MenteeScheduledComms({
         client_id: client.id,
         trigger_type: triggerType,
         channel,
+        send_status: channel === "email" && emailReady ? "queued" : "not_connected",
         scheduled_for: new Date(`${date}T09:00:00`).toISOString(),
         subject: triggerType === "payment_due" ? "Upcoming payment reminder" : "Renewal check-in",
         body:
@@ -115,8 +121,27 @@ export function MenteeScheduledComms({
       });
       if (error) throw error;
     },
-    onSuccess: () => {
-      toast.success("Queued — send stays unavailable until an email/SMS provider is connected");
+    onSuccess: (_r, v) => {
+      toast.success(
+        v.channel === "email" && emailReady
+          ? `Queued. It emails ${v.client.full_name} at 9am on ${v.date}.`
+          : "Queued. SMS reminders don't send yet; mark it sent once you've texted them.",
+      );
+      qc.invalidateQueries({ queryKey: ["scheduled-communications", orgId] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const setStatus = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: "queued" | "cancelled" }) => {
+      const { error } = await supabase
+        .from("scheduled_communications")
+        .update({ send_status: status, error: null })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_r, v) => {
+      toast.success(v.status === "queued" ? "It will send on its date." : "Cancelled");
       qc.invalidateQueries({ queryKey: ["scheduled-communications", orgId] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -146,11 +171,13 @@ export function MenteeScheduledComms({
             Renewal & payment-plan communications
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Triggered by real payment-due and renewal dates — queuing is real, sending isn't yet
+            {emailReady
+              ? "Triggered by real payment-due and renewal dates. Queued emails send on their date; SMS doesn't send yet."
+              : "Triggered by real payment-due and renewal dates. Queuing is real; sending needs email set up on Integrations."}
           </p>
         </div>
         <Badge variant="outline" className="gap-1 text-[10px] uppercase tracking-wider">
-          No email/SMS provider connected
+          {emailReady ? "Email connected · SMS not connected" : "No email provider connected"}
         </Badge>
       </div>
 
@@ -239,20 +266,50 @@ export function MenteeScheduledComms({
                   {new Date(s.scheduled_for).toLocaleDateString()}
                 </span>
                 <span
-                  className={`text-3xs uppercase ${s.send_status === "sent" ? "text-emerald-500" : "text-amber-400"}`}
+                  title={s.error ?? undefined}
+                  className={`text-3xs uppercase ${s.send_status === "sent" ? "text-emerald-500" : s.send_status === "failed" ? "text-destructive" : "text-amber-400"}`}
                 >
-                  {s.send_status.replace("_", " ")}
+                  {s.send_status === "queued" && s.channel === "email"
+                    ? "sends on date"
+                    : s.send_status.replace("_", " ")}
                 </span>
-                {s.send_status !== "sent" && (
+                {s.send_status === "failed" && s.error && (
+                  <span className="w-full text-3xs text-destructive">{s.error}</span>
+                )}
+                {s.channel === "email" &&
+                  emailReady &&
+                  (s.send_status === "not_connected" || s.send_status === "failed") && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 text-2xs"
+                      onClick={() => setStatus.mutate({ id: s.id, status: "queued" })}
+                    >
+                      {s.send_status === "failed" ? "Try again" : "Send on its date"}
+                    </Button>
+                  )}
+                {s.send_status === "queued" && s.channel === "email" && (
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                     className="h-6 text-2xs"
-                    onClick={() => markSent.mutate(s.id)}
+                    onClick={() => setStatus.mutate({ id: s.id, status: "cancelled" })}
                   >
-                    Mark sent manually
+                    Cancel
                   </Button>
                 )}
+                {s.send_status !== "sent" &&
+                  s.send_status !== "cancelled" &&
+                  !(s.send_status === "queued" && s.channel === "email") && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 text-2xs"
+                      onClick={() => markSent.mutate(s.id)}
+                    >
+                      Mark sent manually
+                    </Button>
+                  )}
               </div>
             );
           })}

@@ -1,13 +1,14 @@
 /**
- * One lead's conversation: who has the lead, the whole thread (texts, calls,
- * team notes and their journey, oldest at the top), and the box to reply.
+ * One lead's conversation: who has the lead, the whole thread (texts, emails,
+ * calls, team notes and their journey, oldest at the top), and the box to reply.
  * Used on the Inbox page and on the lead's Conversation tab.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, Lock, MessageSquare, Phone, Send, StickyNote } from "lucide-react";
+import { Loader2, Lock, Mail, MessageSquare, Phone, Send, StickyNote } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CallLeadButton } from "@/components/dialer/call-lead-button";
@@ -18,15 +19,17 @@ import {
   claimLeadFn,
   getConversationFn,
   releaseClaimFn,
+  sendLeadEmailFn,
   sendLeadTextFn,
 } from "@/lib/conversation.functions";
 import { buildConversation } from "@/lib/conversation";
 import { preReplyIssues } from "@/lib/comms/sms-rules";
+import { replySubject } from "@/lib/comms/email-rules";
 import { ClaimBar } from "./claim-bar";
 import { ThreadItems } from "./thread-items";
 
 type Show = "all" | "messages" | "journey";
-type Mode = "text" | "call" | "note";
+type Mode = "text" | "email" | "call" | "note";
 
 export function ConversationView({
   orgId,
@@ -42,12 +45,15 @@ export function ConversationView({
   const claim = useServerFn(claimLeadFn);
   const release = useServerFn(releaseClaimFn);
   const sendText = useServerFn(sendLeadTextFn);
+  const sendEmail = useServerFn(sendLeadEmailFn);
   const addNote = useServerFn(addLeadNoteFn);
   const textingReady = useFeatureReady("texting");
+  const emailReady = useFeatureReady("email");
 
   const [show, setShow] = useState<Show>("all");
   const [mode, setMode] = useState<Mode>("text");
   const [draft, setDraft] = useState("");
+  const [subject, setSubject] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
 
   const key = ["conversation", orgId, leadId];
@@ -100,11 +106,14 @@ export function ConversationView({
     mutationFn: async () => {
       const body = draft.trim();
       if (mode === "note") await addNote({ data: { orgId, leadId, body } });
+      else if (mode === "email")
+        await sendEmail({ data: { orgId, leadId, subject: subject.trim(), body } });
       else await sendText({ data: { orgId, leadId, body } });
     },
     onSuccess: () => {
       setDraft("");
       if (mode === "note") toast.success("Note added");
+      if (mode === "email") toast.success("Email sent");
       refresh();
     },
     onError: (e: Error) => {
@@ -132,7 +141,16 @@ export function ConversationView({
   const canSend =
     !!draft.trim() &&
     !send.isPending &&
-    (mode === "note" ? access.canView : access.canMessage && issues.length === 0);
+    (mode === "note"
+      ? access.canView
+      : mode === "email"
+        ? access.canMessage && !!subject.trim()
+        : access.canMessage && issues.length === 0);
+  const pickMode = (m: Mode) => {
+    setMode(m);
+    if (m === "email" && !subject && thread?.lastSubject)
+      setSubject(replySubject(thread.lastSubject));
+  };
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
@@ -201,6 +219,7 @@ export function ConversationView({
               {(
                 [
                   ["text", "Text", MessageSquare],
+                  ["email", "Email", Mail],
                   ["call", "Call", Phone],
                   ["note", "Team note", StickyNote],
                 ] as const
@@ -210,7 +229,7 @@ export function ConversationView({
                   type="button"
                   role="tab"
                   aria-selected={mode === m}
-                  onClick={() => setMode(m)}
+                  onClick={() => pickMode(m)}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs",
                     mode === m
@@ -237,6 +256,16 @@ export function ConversationView({
               ) : (
                 <p className="text-xs text-muted-foreground">{access.reason}</p>
               )
+            ) : mode === "email" && !emailReady ? (
+              <FeatureOff feature="email" />
+            ) : mode === "email" && !access.canMessage ? (
+              <p className="text-xs text-muted-foreground">{access.reason}</p>
+            ) : mode === "email" && !lead.email ? (
+              <p className="text-xs text-muted-foreground">
+                No email address for {lead.name.split(" ")[0]}. Add one on their lead.
+              </p>
+            ) : mode === "email" && thread.emailBlocked ? (
+              <p className="text-xs text-muted-foreground">{thread.emailBlocked}</p>
             ) : mode === "text" && !textingReady ? (
               <FeatureOff feature="texting" />
             ) : mode === "text" && !access.canMessage ? (
@@ -247,6 +276,16 @@ export function ConversationView({
               </p>
             ) : (
               <>
+                {mode === "email" && (
+                  <Input
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    placeholder="Subject"
+                    maxLength={200}
+                    aria-label="Subject"
+                    className="h-8 text-sm"
+                  />
+                )}
                 <div className="flex items-end gap-2">
                   <Textarea
                     value={draft}
@@ -257,10 +296,12 @@ export function ConversationView({
                     placeholder={
                       mode === "note"
                         ? `Note for the team. ${lead.name.split(" ")[0]} never sees it.`
-                        : `Text ${lead.name.split(" ")[0]}…`
+                        : mode === "email"
+                          ? `Email ${lead.name.split(" ")[0]}…`
+                          : `Text ${lead.name.split(" ")[0]}…`
                     }
                     className="min-h-[44px] flex-1 resize-none text-sm"
-                    rows={2}
+                    rows={mode === "email" ? 5 : 2}
                   />
                   <Button onClick={() => send.mutate()} disabled={!canSend}>
                     {send.isPending ? (
@@ -281,16 +322,23 @@ export function ConversationView({
                 >
                   {mode === "note"
                     ? "Shows in the thread and on the lead's Notes tab."
-                    : issues.length
-                      ? issues[0].message
-                      : [
-                          access.claimsOnContact ? "Texting claims this lead for you." : null,
-                          firstText
-                            ? "First text: no links, numbers or emails, up to 300 characters."
-                            : "They've replied, so links are fine.",
+                    : mode === "email"
+                      ? [
+                          access.claimsOnContact ? "Emailing claims this lead for you." : null,
+                          `To ${lead.email}. Replies come back here.`,
                         ]
                           .filter(Boolean)
-                          .join(" ")}
+                          .join(" ")
+                      : issues.length
+                        ? issues[0].message
+                        : [
+                            access.claimsOnContact ? "Texting claims this lead for you." : null,
+                            firstText
+                              ? "First text: no links, numbers or emails, up to 300 characters."
+                              : "They've replied, so links are fine.",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
                 </p>
               </>
             )}

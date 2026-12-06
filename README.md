@@ -50,6 +50,7 @@ show "not set up" rather than failing:
 | AI insights, coaching, generation (Claude) | `ANTHROPIC_API_KEY` |
 | Browser calling | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, `TWILIO_TWIML_APP_SID`, `TWILIO_WEBHOOK_BASE_URL` |
 | Texting and SMS blasts | `SENDBLUE_API_KEY_ID`, `SENDBLUE_API_SECRET`, `SENDBLUE_WEBHOOK_SECRET` |
+| Email from the Inbox, replies, mentee reminders (Resend) | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` (and `APP_URL` for unsubscribe links) |
 | Meta Ads spend | `META_APP_ID`, `META_APP_SECRET` |
 | Google sign-in / calendar | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 

@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 95 unit test files / ~1010 unit tests, and 19 integration files / ~140 tests. Business logic in `src/lib/*.ts` is generally
+There are 97 unit test files / ~1030 unit tests, and 20 integration files / ~145 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -150,6 +150,13 @@ files or calling `supabaseAdmin` from a route component.
   (claim columns on `leads` are server-only, enforced by a trigger). Anything that contacts a
   lead goes through `prepareContact` first and `markLeadWorked` after. Who may read a thread is
   enforced in the Inbox server functions, not by RLS on the message tables.
+- **Email** goes through Resend, one account for the deployment and one verified sending domain
+  per workspace (a `crm_communication_accounts` row, provider `resend`; Integrations -> Email).
+  Everything that sends uses `sendWorkspaceEmail` (`src/lib/comms/lead-email.server.ts`): it
+  refuses addresses in `email_suppressions` (unsubscribe, hard bounce, spam report) and adds the
+  unsubscribe link and List-Unsubscribe header. `/api/public/resend` verifies the Svix signature,
+  then `resend-webhook.server.ts` moves statuses and files replies into the lead's thread.
+  Marketing email stays in Kit; don't build newsletters here.
 - **Mentee onboarding questions** live in `src/lib/onboarding-questions.ts`. A workspace with no
   `onboarding_form` row uses the built-in intake; a Typeform or Google Form connected through
   `/api/public/onboarding-form?token=` (private link in `organizations.settings`) fills the
@@ -224,7 +231,8 @@ middleware — both need to stay registered for auth and error handling to work 
 Server: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
 `SUPABASE_PROJECT_ID`, `ANTHROPIC_API_KEY` (AI, Claude), `META_APP_ID`/`META_APP_SECRET` (Meta Ads OAuth),
 `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (Google sign-in/calendar), the `TWILIO_*` and
-`SENDBLUE_*` keys listed in `src/lib/comms/comms-config.server.ts` (calling/texting), and
+`SENDBLUE_*` keys listed in `src/lib/comms/comms-config.server.ts` (calling/texting),
+`RESEND_API_KEY`/`RESEND_WEBHOOK_SECRET` (email, same file), and
 `APP_URL`. All server-only — secrets must never reach the client bundle. The README's
 "Connecting sources" table maps each key to what it unlocks. Client bundle needs the `VITE_`-prefixed duplicates
 (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`).
