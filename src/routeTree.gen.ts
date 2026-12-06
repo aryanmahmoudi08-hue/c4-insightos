@@ -57,6 +57,7 @@ import { Route as ApiPublicCloseRouteImport } from './routes/api/public/close'
 import { Route as ApiPublicEmailUnsubscribeRouteImport } from './routes/api/public/email-unsubscribe'
 import { Route as ApiPublicFanbasisRouteImport } from './routes/api/public/fanbasis'
 import { Route as ApiPublicHiringFormRouteImport } from './routes/api/public/hiring-form'
+import { Route as ApiPublicKitRouteImport } from './routes/api/public/kit'
 import { Route as ApiPublicOnboardingFormRouteImport } from './routes/api/public/onboarding-form'
 import { Route as ApiPublicPaypalRouteImport } from './routes/api/public/paypal'
 import { Route as ApiPublicResendRouteImport } from './routes/api/public/resend'
@@ -325,6 +326,11 @@ const ApiPublicHiringFormRoute = ApiPublicHiringFormRouteImport.update({
   path: '/api/public/hiring-form',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicKitRoute = ApiPublicKitRouteImport.update({
+  id: '/api/public/kit',
+  path: '/api/public/kit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicOnboardingFormRoute = ApiPublicOnboardingFormRouteImport.update({
   id: '/api/public/onboarding-form',
   path: '/api/public/onboarding-form',
@@ -463,6 +469,7 @@ export interface FileRoutesByFullPath {
   '/api/public/email-unsubscribe': typeof ApiPublicEmailUnsubscribeRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
+  '/api/public/kit': typeof ApiPublicKitRoute
   '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/resend': typeof ApiPublicResendRoute
@@ -529,6 +536,7 @@ export interface FileRoutesByTo {
   '/api/public/email-unsubscribe': typeof ApiPublicEmailUnsubscribeRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
+  '/api/public/kit': typeof ApiPublicKitRoute
   '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/resend': typeof ApiPublicResendRoute
@@ -597,6 +605,7 @@ export interface FileRoutesById {
   '/api/public/email-unsubscribe': typeof ApiPublicEmailUnsubscribeRoute
   '/api/public/fanbasis': typeof ApiPublicFanbasisRoute
   '/api/public/hiring-form': typeof ApiPublicHiringFormRoute
+  '/api/public/kit': typeof ApiPublicKitRoute
   '/api/public/onboarding-form': typeof ApiPublicOnboardingFormRoute
   '/api/public/paypal': typeof ApiPublicPaypalRoute
   '/api/public/resend': typeof ApiPublicResendRoute
@@ -665,6 +674,7 @@ export interface FileRouteTypes {
     | '/api/public/email-unsubscribe'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
+    | '/api/public/kit'
     | '/api/public/onboarding-form'
     | '/api/public/paypal'
     | '/api/public/resend'
@@ -731,6 +741,7 @@ export interface FileRouteTypes {
     | '/api/public/email-unsubscribe'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
+    | '/api/public/kit'
     | '/api/public/onboarding-form'
     | '/api/public/paypal'
     | '/api/public/resend'
@@ -798,6 +809,7 @@ export interface FileRouteTypes {
     | '/api/public/email-unsubscribe'
     | '/api/public/fanbasis'
     | '/api/public/hiring-form'
+    | '/api/public/kit'
     | '/api/public/onboarding-form'
     | '/api/public/paypal'
     | '/api/public/resend'
@@ -833,6 +845,7 @@ export interface RootRouteChildren {
   ApiPublicEmailUnsubscribeRoute: typeof ApiPublicEmailUnsubscribeRoute
   ApiPublicFanbasisRoute: typeof ApiPublicFanbasisRoute
   ApiPublicHiringFormRoute: typeof ApiPublicHiringFormRoute
+  ApiPublicKitRoute: typeof ApiPublicKitRoute
   ApiPublicOnboardingFormRoute: typeof ApiPublicOnboardingFormRoute
   ApiPublicPaypalRoute: typeof ApiPublicPaypalRoute
   ApiPublicResendRoute: typeof ApiPublicResendRoute
@@ -1190,6 +1203,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHiringFormRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/kit': {
+      id: '/api/public/kit'
+      path: '/api/public/kit'
+      fullPath: '/api/public/kit'
+      preLoaderRoute: typeof ApiPublicKitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/onboarding-form': {
       id: '/api/public/onboarding-form'
       path: '/api/public/onboarding-form'
@@ -1404,6 +1424,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicEmailUnsubscribeRoute: ApiPublicEmailUnsubscribeRoute,
   ApiPublicFanbasisRoute: ApiPublicFanbasisRoute,
   ApiPublicHiringFormRoute: ApiPublicHiringFormRoute,
+  ApiPublicKitRoute: ApiPublicKitRoute,
   ApiPublicOnboardingFormRoute: ApiPublicOnboardingFormRoute,
   ApiPublicPaypalRoute: ApiPublicPaypalRoute,
   ApiPublicResendRoute: ApiPublicResendRoute,

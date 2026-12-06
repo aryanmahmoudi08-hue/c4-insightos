@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 98 unit test files / ~1065 unit tests, and 23 integration files / ~157 tests. Business logic in `src/lib/*.ts` is generally
+There are 99 unit test files / ~1073 unit tests, and 24 integration files / ~164 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested
@@ -157,6 +157,14 @@ files or calling `supabaseAdmin` from a route component.
   unsubscribe link and List-Unsubscribe header. `/api/public/resend` verifies the Svix signature,
   then `resend-webhook.server.ts` moves statuses and files replies into the lead's thread.
   Marketing email stays in Kit; don't build newsletters here.
+- **Kit** (`src/lib/kit.server.ts`, Integrations -> Marketing email) is read-only: a workspace
+  pastes its Kit v4 API key, Ascend OS registers its own signed webhook endpoint in Kit
+  (`/api/public/kit?connection_id=`), and form, sequence, tag, unsubscribe, bounce and spam
+  events for people who are already leads (by email) become `kit.*` `lead_events`, shown on the
+  thread (`kitStep` in `kit-events.ts`). Kit subscribers are never turned into leads, Kit
+  opt-outs don't suppress Resend email, and nothing is written to Kit. The API key and signing
+  secret live in `connector_oauth_tokens` (service-role only), never in `connector_connections.config`.
+  See `docs/kit.md`.
 - **Automations** (`/automations`) are short recipes on events Ascend OS really records: Call
   reminders ("C" reply confirms), Applied not booked, Payment failed, Welcome. Each run follows
   one subject (`automation_runs.subject_key`: a call, an application, a failed payment, a new

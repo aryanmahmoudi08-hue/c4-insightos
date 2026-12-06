@@ -7,6 +7,8 @@
  * rather than showing $0 when there's no contract on file.
  */
 
+import { kitStep } from "./kit-events";
+
 export type JourneyKind = "source" | "touch" | "apply" | "call" | "stage" | "payment" | "event";
 
 export type JourneyStep = {
@@ -179,6 +181,11 @@ export function buildLeadJourney(input: JourneyInput): {
     if (calls.length && COVERED_BY_CALLS.has(e.event_type)) continue;
     if (hasPayments && COVERED_BY_PAYMENTS.has(e.event_type)) continue;
     if (e.event_type === "lead_created") continue;
+    const kit = kitStep(e.event_type, e.payload);
+    if (kit) {
+      steps.push({ at: e.occurred_at, kind: "event", title: kit.title, tone: kit.tone });
+      continue;
+    }
     steps.push({ at: e.occurred_at, kind: "event", title: eventLabel(e.event_type) });
   }
 

@@ -19,7 +19,7 @@ export async function loadJourney(
   const [events, touches, calls, targets, links, clients, members] = await Promise.all([
     sb
       .from("lead_events")
-      .select("event_type, occurred_at")
+      .select("event_type, occurred_at, payload")
       .eq("org_id", orgId)
       .eq("lead_id", lead.id)
       .order("occurred_at")
