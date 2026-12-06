@@ -146,7 +146,7 @@ function SmsBlasts() {
     <>
       <TopBar
         title="SMS Blasts"
-        subtitle="Text a filtered list of leads through Sendblue, paced to stay inside your line's limits."
+        subtitle="Text a filtered list of leads or clients through Sendblue, paced to stay inside your line's limits."
       />
       <div className="space-y-5 p-4 md:p-6">
         {setup && !sendblueReady && (
@@ -438,6 +438,25 @@ function NewBlastSheet({
       return [...set].sort();
     },
   });
+  const { data: clientFacets = { statuses: [], offers: [] } } = useQuery({
+    queryKey: ["blast-client-facets", orgId],
+    enabled: open && audience.kind === "clients",
+    queryFn: async () => {
+      const { data } = await sb
+        .from("clients")
+        .select("status, offer_name")
+        .eq("org_id", orgId)
+        .limit(5000);
+      const statuses = new Set<string>();
+      const offers = new Set<string>();
+      for (const r of (data ?? []) as Array<{ status: string | null; offer_name: string | null }>) {
+        if (r.status) statuses.add(r.status);
+        if (r.offer_name) offers.add(r.offer_name);
+      }
+      return { statuses: [...statuses].sort(), offers: [...offers].sort() };
+    },
+  });
+  const who = audience.kind === "clients" ? "clients" : "leads";
   const { data: pv, isFetching: previewing } = useQuery({
     queryKey: ["blast-preview", orgId, JSON.stringify(debounced)],
     enabled: open,
@@ -454,7 +473,9 @@ function NewBlastSheet({
       return { ...res, start };
     },
     onSuccess: (r) => {
-      toast.success(r.start ? `Sending to ${r.queued} leads` : `Saved — ${r.queued} leads queued`);
+      toast.success(
+        r.start ? `Sending to ${r.queued} people` : `Saved — ${r.queued} people queued`,
+      );
       onCreated();
       onOpenChange(false);
       setName("");
@@ -487,7 +508,7 @@ function NewBlastSheet({
             <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} />
             <div className="flex items-center justify-between text-2xs text-muted-foreground">
               <span>
-                <code>{"{first_name}"}</code> fills in each lead's first name.
+                <code>{"{first_name}"}</code> fills in each person's first name.
               </span>
               <span className="tabular-nums">{sample.length} / 300</span>
             </div>
@@ -507,90 +528,176 @@ function NewBlastSheet({
 
           <div className="space-y-3">
             <Label>Who gets it</Label>
-            <div className="space-y-1">
-              <div className="text-2xs text-muted-foreground">Lead status (any)</div>
-              <div className="flex flex-wrap gap-1.5">
-                {LEAD_STATUSES.map((s) => (
-                  <Chip
-                    key={s}
-                    on={!!audience.statuses?.includes(s)}
-                    onClick={() => setAudience((a) => ({ ...a, statuses: toggle(a.statuses, s) }))}
-                  >
-                    {LEAD_STATUS_LABELS[s]}
-                  </Chip>
-                ))}
-              </div>
+            <div className="flex gap-1.5" role="radiogroup" aria-label="Send to">
+              {(
+                [
+                  ["leads", "Leads"],
+                  ["clients", "Clients"],
+                ] as const
+              ).map(([k, label]) => (
+                <Chip
+                  key={k}
+                  on={(audience.kind ?? "leads") === k}
+                  onClick={() => setAudience(k === "clients" ? { kind: "clients" } : {})}
+                >
+                  {label}
+                </Chip>
+              ))}
             </div>
-            {stages.length > 0 && (
-              <div className="space-y-1">
-                <div className="text-2xs text-muted-foreground">CRM stage (any)</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {stages.map((s) => (
+            {audience.kind === "clients" ? (
+              <>
+                {clientFacets.statuses.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-2xs text-muted-foreground">Client status (any)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {clientFacets.statuses.map((st) => (
+                        <Chip
+                          key={st}
+                          on={!!audience.clientStatuses?.includes(st)}
+                          onClick={() =>
+                            setAudience((a) => ({
+                              ...a,
+                              clientStatuses: toggle(a.clientStatuses, st),
+                            }))
+                          }
+                        >
+                          {st.charAt(0).toUpperCase() + st.slice(1).replace(/_/g, " ")}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {clientFacets.offers.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-2xs text-muted-foreground">Offer (any)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {clientFacets.offers.map((o) => (
+                        <Chip
+                          key={o}
+                          on={!!audience.offers?.includes(o)}
+                          onClick={() =>
+                            setAudience((a) => ({ ...a, offers: toggle(a.offers, o) }))
+                          }
+                        >
+                          {o}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <p className="text-2xs text-muted-foreground">
+                  Uses the client's number, or their lead's when the client has none. Replies land
+                  in the lead's Inbox thread.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <div className="text-2xs text-muted-foreground">Segment</div>
+                  <div className="flex flex-wrap gap-1.5">
                     <Chip
-                      key={s.id}
-                      on={!!audience.crmStageIds?.includes(s.id)}
+                      on={!!audience.appliedNotBooked}
                       onClick={() =>
-                        setAudience((a) => ({ ...a, crmStageIds: toggle(a.crmStageIds, s.id) }))
+                        setAudience((a) => ({
+                          ...a,
+                          appliedNotBooked: !a.appliedNotBooked || undefined,
+                        }))
                       }
                     >
-                      {s.crm_pipelines?.name ? `${s.crm_pipelines.name} → ` : ""}
-                      {s.name}
+                      Applied, not booked
                     </Chip>
-                  ))}
+                  </div>
                 </div>
-              </div>
-            )}
-            {sources.length > 0 && (
-              <div className="space-y-1">
-                <div className="text-2xs text-muted-foreground">Source (any)</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {sources.map((s) => (
-                    <Chip
-                      key={s}
-                      on={!!audience.sources?.includes(s)}
-                      onClick={() => setAudience((a) => ({ ...a, sources: toggle(a.sources, s) }))}
-                    >
-                      {s}
-                    </Chip>
-                  ))}
+                <div className="space-y-1">
+                  <div className="text-2xs text-muted-foreground">Lead status (any)</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {LEAD_STATUSES.map((s) => (
+                      <Chip
+                        key={s}
+                        on={!!audience.statuses?.includes(s)}
+                        onClick={() =>
+                          setAudience((a) => ({ ...a, statuses: toggle(a.statuses, s) }))
+                        }
+                      >
+                        {LEAD_STATUS_LABELS[s]}
+                      </Chip>
+                    ))}
+                  </div>
                 </div>
-              </div>
+                {stages.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-2xs text-muted-foreground">CRM stage (any)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {stages.map((s) => (
+                        <Chip
+                          key={s.id}
+                          on={!!audience.crmStageIds?.includes(s.id)}
+                          onClick={() =>
+                            setAudience((a) => ({ ...a, crmStageIds: toggle(a.crmStageIds, s.id) }))
+                          }
+                        >
+                          {s.crm_pipelines?.name ? `${s.crm_pipelines.name} → ` : ""}
+                          {s.name}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {sources.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-2xs text-muted-foreground">Source (any)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {sources.map((s) => (
+                        <Chip
+                          key={s}
+                          on={!!audience.sources?.includes(s)}
+                          onClick={() =>
+                            setAudience((a) => ({ ...a, sources: toggle(a.sources, s) }))
+                          }
+                        >
+                          {s}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <div className="text-2xs text-muted-foreground">Became a lead from</div>
+                    <Input
+                      type="date"
+                      value={audience.createdFrom ?? ""}
+                      onChange={(e) =>
+                        setAudience((a) => ({ ...a, createdFrom: e.target.value || null }))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-2xs text-muted-foreground">to</div>
+                    <Input
+                      type="date"
+                      value={audience.createdTo ?? ""}
+                      onChange={(e) =>
+                        setAudience((a) => ({ ...a, createdTo: e.target.value || null }))
+                      }
+                    />
+                  </div>
+                </div>
+              </>
             )}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <div className="text-2xs text-muted-foreground">Became a lead from</div>
-                <Input
-                  type="date"
-                  value={audience.createdFrom ?? ""}
-                  onChange={(e) =>
-                    setAudience((a) => ({ ...a, createdFrom: e.target.value || null }))
-                  }
-                />
-              </div>
-              <div className="space-y-1">
-                <div className="text-2xs text-muted-foreground">to</div>
-                <Input
-                  type="date"
-                  value={audience.createdTo ?? ""}
-                  onChange={(e) =>
-                    setAudience((a) => ({ ...a, createdTo: e.target.value || null }))
-                  }
-                />
-              </div>
-            </div>
           </div>
 
           <div className="rounded-xl border border-border p-4 text-sm">
             {previewing || !pv ? (
               <div className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" /> Counting leads…
+                <Loader2 className="h-4 w-4 animate-spin" /> Counting {who}…
               </div>
             ) : (
               <div className="space-y-1.5">
                 <div>
                   <span className="text-lg font-semibold tabular-nums">{pv.sendable}</span>{" "}
                   <span className="text-muted-foreground">
-                    of {pv.matched} matching leads will get it
+                    of {pv.matched} matching {who} will get it
                   </span>
                 </div>
                 {pv.matched > pv.sendable && (

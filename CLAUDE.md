@@ -34,7 +34,7 @@ hand-maintained code.
   each run. `npm run test:integration:local -- stop` tears it down. Prefer this over a hosted
   test project.
 
-There are 98 unit test files / ~1060 unit tests, and 22 integration files / ~155 tests. Business logic in `src/lib/*.ts` is generally
+There are 98 unit test files / ~1065 unit tests, and 23 integration files / ~157 tests. Business logic in `src/lib/*.ts` is generally
 covered, and new pure functions there are expected to ship with tests. Note the suite uses
 dependency injection rather than module mocking — there is no `vi.mock()` anywhere in the repo,
 and `.server.ts` functions take an injected Supabase client precisely so they can be tested

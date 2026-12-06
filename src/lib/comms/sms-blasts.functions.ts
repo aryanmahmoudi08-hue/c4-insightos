@@ -3,6 +3,10 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const AudienceSchema = z.object({
+  kind: z.enum(["leads", "clients"]).optional(),
+  appliedNotBooked: z.boolean().optional(),
+  clientStatuses: z.array(z.string().max(60)).max(20).optional(),
+  offers: z.array(z.string().max(200)).max(30).optional(),
   statuses: z.array(z.string().max(40)).max(20).optional(),
   crmStageIds: z.array(z.string().uuid()).max(50).optional(),
   sources: z.array(z.string().max(80)).max(30).optional(),

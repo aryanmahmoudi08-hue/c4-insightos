@@ -151,7 +151,7 @@ describe("SMS rules", () => {
   });
 });
 
-import { buildAudience, estimateSendingDays } from "./sms-audience";
+import { buildAudience, isFullApplication, estimateSendingDays } from "./sms-audience";
 
 describe("blast audience", () => {
   it("texts each valid number once and says why the rest are left out", () => {
@@ -172,6 +172,16 @@ describe("blast audience", () => {
       ["d", "invalid number"],
       ["e", "opted out"],
     ]);
+  });
+  it("a client with no lead behind them still gets the text", () => {
+    const r = buildAudience([{ id: null, full_name: "Mo", phone: "555-234-5678" }], new Set());
+    expect(r.sendable).toEqual([{ leadId: null, fullName: "Mo", phone: "+15552345678" }]);
+  });
+  it("counts only full applications", () => {
+    expect(isFullApplication({ revenue: "$10k" }, false)).toBe(true);
+    expect(isFullApplication({ revenue: "$10k" }, true)).toBe(false);
+    expect(isFullApplication({}, false)).toBe(false);
+    expect(isFullApplication(null, null)).toBe(false);
   });
   it("estimates days under the daily cap", () => {
     expect(estimateSendingDays(120, 50)).toBe(3);

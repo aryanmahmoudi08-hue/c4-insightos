@@ -20,6 +20,7 @@ import {
 import {
   buildAudience,
   estimateSendingDays,
+  isFullApplication,
   type Audience,
   type AudienceLead,
 } from "./sms-audience";
@@ -56,12 +57,13 @@ async function audienceLeads(
   a: Audience,
   timeZone: string,
 ): Promise<AudienceLead[]> {
+  if (a.kind === "clients") return audienceClients(orgId, a);
   const out: AudienceLead[] = [];
   const PAGE = 1000;
   for (let from = 0; from < 20000; from += PAGE) {
     let q = db
       .from("leads")
-      .select("id, full_name, phone")
+      .select("id, full_name, phone, email, application_data, application_partial")
       .eq("org_id", orgId)
       .order("created_at", { ascending: true })
       .range(from, from + PAGE - 1);
@@ -79,10 +81,101 @@ async function audienceLeads(
     }
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    out.push(...((data ?? []) as AudienceLead[]));
+    type Row = AudienceLead & {
+      email: string | null;
+      application_data: unknown;
+      application_partial: boolean | null;
+    };
+    let rows = (data ?? []) as Row[];
+    if (a.appliedNotBooked) {
+      rows = rows.filter((l) => isFullApplication(l.application_data, l.application_partial));
+      const booked = await leadsWithCalls(
+        orgId,
+        rows.map((l) => ({ id: l.id!, email: l.email })),
+      );
+      rows = rows.filter((l) => !booked.has(l.id!));
+    }
+    out.push(...rows.map((l) => ({ id: l.id, full_name: l.full_name, phone: l.phone })));
     if (!data || data.length < PAGE) break;
   }
   return out;
+}
+
+/** Of these leads, the ones with any call on record (by lead or by email). */
+async function leadsWithCalls(
+  orgId: string,
+  leads: Array<{ id: string; email: string | null }>,
+): Promise<Set<string>> {
+  const booked = new Set<string>();
+  for (let i = 0; i < leads.length; i += 200) {
+    const chunk = leads.slice(i, i + 200);
+    const { data: byId } = await db
+      .from("calls")
+      .select("lead_id")
+      .eq("org_id", orgId)
+      .in(
+        "lead_id",
+        chunk.map((l) => l.id),
+      );
+    for (const c of (byId ?? []) as Array<{ lead_id: string }>) booked.add(c.lead_id);
+    // Matched case-insensitively, as typed and lowercased (the two ways a
+    // booking tool stores it).
+    const emails = new Map<string, string>();
+    const asTyped = new Set<string>();
+    for (const l of chunk) {
+      const raw = l.email?.trim();
+      if (!raw || booked.has(l.id)) continue;
+      emails.set(raw.toLowerCase(), l.id);
+      asTyped.add(raw).add(raw.toLowerCase());
+    }
+    if (!emails.size) continue;
+    const { data: byEmail } = await db
+      .from("calls")
+      .select("lead_email")
+      .eq("org_id", orgId)
+      .not("lead_email", "is", null)
+      .in("lead_email", [...asTyped]);
+    for (const c of (byEmail ?? []) as Array<{ lead_email: string }>) {
+      const id = emails.get(c.lead_email.trim().toLowerCase());
+      if (id) booked.add(id);
+    }
+  }
+  return booked;
+}
+
+/** Clients, with their lead's number when the client has none of its own. */
+async function audienceClients(orgId: string, a: Audience): Promise<AudienceLead[]> {
+  let q = db
+    .from("clients")
+    .select("id, full_name, phone, lead_id")
+    .eq("org_id", orgId)
+    .order("created_at", { ascending: true })
+    .limit(20000);
+  if (a.clientStatuses?.length) q = q.in("status", a.clientStatuses);
+  if (a.offers?.length) q = q.in("offer_name", a.offers);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  const clients = (data ?? []) as Array<{
+    full_name: string | null;
+    phone: string | null;
+    lead_id: string | null;
+  }>;
+  const needPhone = clients.filter((c) => !c.phone?.trim() && c.lead_id).map((c) => c.lead_id!);
+  const leadPhone = new Map<string, string | null>();
+  for (let i = 0; i < needPhone.length; i += 500) {
+    const { data: leads } = await db
+      .from("leads")
+      .select("id, phone")
+      .eq("org_id", orgId)
+      .in("id", needPhone.slice(i, i + 500));
+    for (const l of (leads ?? []) as Array<{ id: string; phone: string | null }>)
+      leadPhone.set(l.id, l.phone);
+  }
+  return clients.map((c) => ({
+    id: c.lead_id,
+    full_name: c.full_name,
+    phone: c.phone?.trim() || (c.lead_id ? (leadPhone.get(c.lead_id) ?? null) : null),
+  }));
 }
 
 async function optedOutSet(orgId: string) {

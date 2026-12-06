@@ -32,6 +32,13 @@ export const LEAD_STATUS_LABELS: Record<(typeof LEAD_STATUSES)[number], string> 
 };
 
 export type Audience = {
+  /** Who the list is drawn from. Leads unless it says clients. */
+  kind?: "leads" | "clients";
+  /** Leads: only full applications with no call booked. */
+  appliedNotBooked?: boolean;
+  /** Clients: their status (active, completed...) and offer. */
+  clientStatuses?: string[];
+  offers?: string[];
   statuses?: string[];
   crmStageIds?: string[];
   sources?: string[];
@@ -40,14 +47,22 @@ export type Audience = {
   createdTo?: string | null;
 };
 
-export type AudienceLead = { id: string; full_name: string | null; phone: string | null };
+/** One person who might get the text. id is their lead (a client with no
+ *  lead behind them has none; the text still goes, outside the Inbox). */
+export type AudienceLead = { id: string | null; full_name: string | null; phone: string | null };
+
+/** A full application, the same rule the applied-not-booked alert and
+ *  automation use: answers present and not marked partial. */
+export function isFullApplication(data: unknown, partial: boolean | null | undefined): boolean {
+  return !partial && !!data && typeof data === "object" && Object.keys(data as object).length > 0;
+}
 
 export type SkipReason = "no phone" | "invalid number" | "opted out" | "duplicate number";
 
 export type AudienceResult = {
-  sendable: Array<{ leadId: string; phone: string; fullName: string | null }>;
+  sendable: Array<{ leadId: string | null; phone: string; fullName: string | null }>;
   skipped: Array<{
-    leadId: string;
+    leadId: string | null;
     phone: string | null;
     fullName: string | null;
     reason: SkipReason;
