@@ -61,6 +61,13 @@ export const RESOURCES: ResourceDef[] = [
     edit: "Claim new leads, text leads, and add team notes. Managers can also hand a lead to another rep.",
   },
   {
+    key: "automations",
+    label: "Automations",
+    group: "Sales",
+    view: "The automations (Call reminders) — whether each is on, its steps, and what it sent or skipped and why — plus the message templates reps insert in the Inbox.",
+    edit: "Turn automations on or off, change their messages and timing, and write message templates.",
+  },
+  {
     key: "sms_blasts",
     label: "SMS Blasts",
     group: "Sales",
@@ -260,6 +267,7 @@ export const PATH_TO_RESOURCE: Record<string, string> = {
   "/dashboard": "dashboard",
   "/crm": "crm",
   "/inbox": "inbox",
+  "/automations": "automations",
   "/sms-blasts": "sms_blasts",
   "/leads": "leads",
   "/links": "links",
@@ -495,6 +503,7 @@ const SALES_MANAGER_VISIBLE = [
   "dashboard",
   "crm",
   "inbox",
+  "automations",
   "sms_blasts",
   "leads",
   "links",
@@ -521,6 +530,7 @@ const SALES_MANAGER_VISIBLE = [
 const SALES_MANAGER_EDITABLE = [
   "crm",
   "inbox",
+  "automations",
   "sms_blasts",
   "leads",
   "links",

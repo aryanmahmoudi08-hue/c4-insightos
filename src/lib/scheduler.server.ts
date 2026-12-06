@@ -107,6 +107,17 @@ export async function runSchedulerTick(now: Date = new Date()) {
     tickErrors.push(`scheduled emails: ${err instanceof Error ? err.message : String(err)}`);
   }
 
+  // Automations a workspace turned on (automations.server.ts): call reminders.
+  let automationsSent = 0;
+  try {
+    const { processAutomations } = await import("./automations.server");
+    const r = await processAutomations(db, now);
+    automationsSent = r.sent;
+    tickErrors.push(...r.errors.map((e) => `automations: ${e}`));
+  } catch (err) {
+    tickErrors.push(`automations: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   const { data: subs, error } = await db
     .from("webhook_subscriptions")
     .select("org_id, event_types")
@@ -238,6 +249,7 @@ export async function runSchedulerTick(now: Date = new Date()) {
     retried,
     smsSent,
     emailsSent,
+    automationsSent,
     errors: tickErrors,
     orgs: results,
   };

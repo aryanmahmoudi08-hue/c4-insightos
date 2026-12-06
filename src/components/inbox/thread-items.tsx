@@ -161,7 +161,7 @@ function Email({ m }: { m: Extract<ConvMessage, { kind: "email" }> }) {
   const bad = m.status === "failed" || m.status === "bounced";
   const meta = [
     "Email",
-    out ? m.author : null,
+    out ? (m.automation ? `Automation: ${m.automation}` : m.author) : null,
     time(m.at),
     out ? (EMAIL_STATUS[m.status] ?? m.status) : null,
   ]
@@ -175,6 +175,7 @@ function Email({ m }: { m: Extract<ConvMessage, { kind: "email" }> }) {
         className={cn(
           "w-full rounded-xl border px-3 py-2 text-sm",
           out ? "border-accent/50 bg-accent/10" : "border-border bg-muted/40",
+          m.automation && "border-dashed",
           bad && "opacity-70",
         )}
       >
@@ -238,7 +239,13 @@ function Message({ m, orgId }: { m: ConvMessage; orgId: string }) {
   const out = m.direction === "outbound";
   const meta = [
     m.service ?? "Text",
-    out ? (m.blast ? `Blast: ${m.blast}` : m.author) : null,
+    out
+      ? m.blast
+        ? `Blast: ${m.blast}`
+        : m.automation
+          ? `Automation: ${m.automation}`
+          : m.author
+      : null,
     time(m.at),
     out ? (TEXT_STATUS[m.status] ?? m.status) : null,
   ]
@@ -252,7 +259,8 @@ function Message({ m, orgId }: { m: ConvMessage; orgId: string }) {
         className={cn(
           "whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm leading-snug",
           out ? "rounded-br-md bg-accent text-accent-foreground" : "rounded-bl-md bg-muted",
-          m.blast && "border border-dashed border-accent bg-transparent text-foreground",
+          (m.blast || m.automation) &&
+            "border border-dashed border-accent bg-transparent text-foreground",
           m.status === "failed" && "opacity-60",
         )}
       >

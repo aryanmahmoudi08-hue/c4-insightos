@@ -18,6 +18,7 @@ import { Route as RequestAccessRouteImport } from './routes/request-access'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AuthenticatedAttributionRouteImport } from './routes/_authenticated.attribution'
+import { Route as AuthenticatedAutomationsRouteImport } from './routes/_authenticated.automations'
 import { Route as AuthenticatedCloserRouteImport } from './routes/_authenticated.closer'
 import { Route as AuthenticatedContentRouteImport } from './routes/_authenticated.content'
 import { Route as AuthenticatedContentCalendarRouteImport } from './routes/_authenticated.content-calendar'
@@ -117,6 +118,12 @@ const AuthenticatedAttributionRoute =
   AuthenticatedAttributionRouteImport.update({
     id: '/attribution',
     path: '/attribution',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedAutomationsRoute =
+  AuthenticatedAutomationsRouteImport.update({
+    id: '/automations',
+    path: '/automations',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedCloserRoute = AuthenticatedCloserRouteImport.update({
@@ -417,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/welcome': typeof WelcomeRoute
   '/attribution': typeof AuthenticatedAttributionRoute
+  '/automations': typeof AuthenticatedAutomationsRoute
   '/closer': typeof AuthenticatedCloserRoute
   '/content': typeof AuthenticatedContentRoute
   '/content-calendar': typeof AuthenticatedContentCalendarRoute
@@ -482,6 +490,7 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/welcome': typeof WelcomeRoute
   '/attribution': typeof AuthenticatedAttributionRoute
+  '/automations': typeof AuthenticatedAutomationsRoute
   '/closer': typeof AuthenticatedCloserRoute
   '/content': typeof AuthenticatedContentRoute
   '/content-calendar': typeof AuthenticatedContentCalendarRoute
@@ -549,6 +558,7 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/welcome': typeof WelcomeRoute
   '/_authenticated/attribution': typeof AuthenticatedAttributionRoute
+  '/_authenticated/automations': typeof AuthenticatedAutomationsRoute
   '/_authenticated/closer': typeof AuthenticatedCloserRoute
   '/_authenticated/content': typeof AuthenticatedContentRoute
   '/_authenticated/content-calendar': typeof AuthenticatedContentCalendarRoute
@@ -616,6 +626,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/welcome'
     | '/attribution'
+    | '/automations'
     | '/closer'
     | '/content'
     | '/content-calendar'
@@ -681,6 +692,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/welcome'
     | '/attribution'
+    | '/automations'
     | '/closer'
     | '/content'
     | '/content-calendar'
@@ -747,6 +759,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/welcome'
     | '/_authenticated/attribution'
+    | '/_authenticated/automations'
     | '/_authenticated/closer'
     | '/_authenticated/content'
     | '/_authenticated/content-calendar'
@@ -902,6 +915,13 @@ declare module '@tanstack/react-router' {
       path: '/attribution'
       fullPath: '/attribution'
       preLoaderRoute: typeof AuthenticatedAttributionRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/automations': {
+      id: '/_authenticated/automations'
+      path: '/automations'
+      fullPath: '/automations'
+      preLoaderRoute: typeof AuthenticatedAutomationsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/closer': {
@@ -1294,6 +1314,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedAttributionRoute: typeof AuthenticatedAttributionRoute
+  AuthenticatedAutomationsRoute: typeof AuthenticatedAutomationsRoute
   AuthenticatedCloserRoute: typeof AuthenticatedCloserRoute
   AuthenticatedContentRoute: typeof AuthenticatedContentRoute
   AuthenticatedContentCalendarRoute: typeof AuthenticatedContentCalendarRoute
@@ -1329,6 +1350,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAttributionRoute: AuthenticatedAttributionRoute,
+  AuthenticatedAutomationsRoute: AuthenticatedAutomationsRoute,
   AuthenticatedCloserRoute: AuthenticatedCloserRoute,
   AuthenticatedContentRoute: AuthenticatedContentRoute,
   AuthenticatedContentCalendarRoute: AuthenticatedContentCalendarRoute,

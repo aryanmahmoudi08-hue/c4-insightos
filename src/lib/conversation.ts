@@ -25,6 +25,8 @@ export type ConvMessage =
       author: string | null;
       /** Sent as part of a blast, with its name. */
       blast: string | null;
+      /** Sent by an automation, with its name. */
+      automation: string | null;
     }
   | {
       kind: "email";
@@ -38,6 +40,8 @@ export type ConvMessage =
       /** Why it failed or bounced, when it did. */
       error: string | null;
       author: string | null;
+      /** Sent by an automation, with its name. */
+      automation: string | null;
     }
   | {
       kind: "call";

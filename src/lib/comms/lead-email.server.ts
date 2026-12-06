@@ -144,7 +144,9 @@ export async function sendWorkspaceEmail(
     leadId: string | null;
     senderName?: string | null;
     createdBy?: string | null;
-    source: "inbox" | "mentee_reminder";
+    source: "inbox" | "mentee_reminder" | "automation";
+    /** Stored on the message, e.g. which automation sent it. */
+    metadata?: Record<string, unknown>;
     /** Same key, same email: Resend drops a repeat within 24 hours. */
     idempotencyKey?: string;
   },
@@ -190,7 +192,7 @@ export async function sendWorkspaceEmail(
     to_addresses: [to],
     body_text: body,
     created_by: input.createdBy ?? null,
-    metadata: { source: input.source, unsub: token, from },
+    metadata: { ...(input.metadata ?? {}), source: input.source, unsub: token, from },
   });
   if (insertError) throw new Error(insertError.message);
 

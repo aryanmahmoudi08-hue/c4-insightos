@@ -88,6 +88,16 @@ async function handleReceive(p: Record<string, unknown>) {
     else if (isOptInReply(content)) await optIn(line.org_id, phone);
   }
 
+  // "C" to a Call reminders text confirms the call (automations.server.ts).
+  if (lead) {
+    try {
+      const { confirmFromReply } = await import("@/lib/automations.server");
+      await confirmFromReply(db, { orgId: line.org_id, leadId: lead.id, body: content });
+    } catch (err) {
+      console.error("[sendblue] confirm from reply", err);
+    }
+  }
+
   if (lead) {
     const { data: activity } = await db
       .from("crm_activities")

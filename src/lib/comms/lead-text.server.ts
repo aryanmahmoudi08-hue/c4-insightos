@@ -19,7 +19,7 @@ import {
   sendblueSend,
   type SendResult,
 } from "./sendblue.server";
-import { preReplyIssues, sendWindowOpen } from "./sms-rules";
+import { SENDBLUE_RETRY_LATER_KEYS, preReplyIssues, sendWindowOpen } from "./sms-rules";
 import { toE164 } from "./phone";
 
 export const MAX_TEXT_CHARS = 1600;
@@ -42,33 +42,67 @@ async function leadHasReplied(orgId: string, leadId: string) {
   return !!data?.length;
 }
 
-export async function sendLeadText(
-  input: { orgId: string; userId: string; leadId: string; body: string },
+export type TextOutcome =
+  | { ok: true; messageId: string }
+  /** retry: the same text may go through later (quiet hours, line at its cap). */
+  | { ok: false; retry: boolean; reason: string };
+
+/**
+ * One text to one lead from the workspace's Sendblue line, with every check a
+ * text needs: their number, the opt-out list, and before they've ever replied
+ * Sendblue's first-message rules and the workspace's sending hours. Recorded
+ * on their thread. Whoever calls it has already decided they may be texted.
+ */
+export async function sendTextToLead(
+  input: {
+    orgId: string;
+    leadId: string;
+    body: string;
+    createdBy?: string | null;
+    metadata?: Record<string, unknown>;
+  },
   send: (i: {
     to: string;
     content: string;
     fromNumber: string;
   }) => Promise<SendResult> = sendblueSend,
   now: Date = new Date(),
-): Promise<{ messageId: string }> {
+): Promise<TextOutcome> {
   const body = input.body.trim();
-  if (!body) throw new Error("Write a message first.");
+  if (!body) return { ok: false, retry: false, reason: "The message is empty." };
   if (body.length > MAX_TEXT_CHARS)
-    throw new Error(`Texts can be up to ${MAX_TEXT_CHARS} characters.`);
-
+    return { ok: false, retry: false, reason: `Texts can be up to ${MAX_TEXT_CHARS} characters.` };
   const line = await sendblueLine(input.orgId);
-  if (!line) throw new Error("Texting isn't set up: add a Sendblue line on Integrations.");
-
-  const { lead } = await prepareContact(supabaseAdmin, input, now);
-  const to = toE164(lead.phone);
+  if (!line)
+    return {
+      ok: false,
+      retry: false,
+      reason: "Texting isn't set up: add a Sendblue line on Integrations.",
+    };
+  const { data: lead } = await db
+    .from("leads")
+    .select("phone")
+    .eq("org_id", input.orgId)
+    .eq("id", input.leadId)
+    .maybeSingle();
+  const to = toE164(lead?.phone);
   if (!to)
-    throw new Error(lead.phone ? `Can't text "${lead.phone}".` : "This lead has no phone number.");
+    return {
+      ok: false,
+      retry: false,
+      reason: lead?.phone ? `Can't text "${lead.phone}".` : "This lead has no phone number.",
+    };
   if (await isOptedOut(input.orgId, to))
-    throw new Error("They replied STOP, so they can't be texted until they reply START.");
+    return {
+      ok: false,
+      retry: false,
+      reason: "They replied STOP, so they can't be texted until they reply START.",
+    };
 
   if (!(await leadHasReplied(input.orgId, input.leadId))) {
     const issues = preReplyIssues(body, false);
-    if (issues.length) throw new Error(`They haven't replied yet. ${issues[0].message}`);
+    if (issues.length)
+      return { ok: false, retry: false, reason: `They haven't replied yet. ${issues[0].message}` };
     const { data: org } = await db
       .from("organizations")
       .select("settings")
@@ -82,15 +116,26 @@ export async function sendLeadText(
       quietStartHour: s.comms.smsSendUntilHour,
     };
     if (!sendWindowOpen(s.notifications.timeZone, pacing, now))
-      throw new Error(
-        s.notifications.timeZone
-          ? `First texts go out between ${pacing.quietEndHour}:00 and ${pacing.quietStartHour}:00 business time. Call them instead, or text once it opens.`
-          : "Set the business time zone in Settings before texting new leads.",
-      );
+      return s.notifications.timeZone
+        ? {
+            ok: false,
+            retry: true,
+            reason: `First texts go out between ${pacing.quietEndHour}:00 and ${pacing.quietStartHour}:00 business time.`,
+          }
+        : {
+            ok: false,
+            retry: false,
+            reason: "Set the business time zone in Settings before texting new leads.",
+          };
   }
 
   const res = await send({ to, content: body, fromNumber: line.address_value });
-  if (!res.ok) throw new Error(`Sendblue didn't send it: ${res.error}`);
+  if (!res.ok)
+    return {
+      ok: false,
+      retry: !!res.errorKey && SENDBLUE_RETRY_LATER_KEYS.has(res.errorKey),
+      reason: `Sendblue didn't send it: ${res.error}`,
+    };
 
   const at = new Date().toISOString();
   const threadId = await ensureSmsThread(
@@ -112,16 +157,58 @@ export async function sendLeadText(
       to_addresses: [to],
       body_text: body,
       sent_at: at,
-      created_by: input.userId,
-      metadata: { source: "inbox" },
+      created_by: input.createdBy ?? null,
+      metadata: input.metadata ?? {},
     })
     .select("id")
     .single();
   if (error) throw new Error(error.message);
+  await db.from("crm_communication_threads").update({ last_message_at: at }).eq("id", threadId);
+  return { ok: true, messageId: msg.id as string };
+}
+
+/** A rep texting one lead from the Inbox. Texting a pool lead claims it and counts as reaching out. */
+export async function sendLeadText(
+  input: { orgId: string; userId: string; leadId: string; body: string },
+  send: (i: {
+    to: string;
+    content: string;
+    fromNumber: string;
+  }) => Promise<SendResult> = sendblueSend,
+  now: Date = new Date(),
+): Promise<{ messageId: string }> {
+  const body = input.body.trim();
+  if (!body) throw new Error("Write a message first.");
+  if (body.length > MAX_TEXT_CHARS)
+    throw new Error(`Texts can be up to ${MAX_TEXT_CHARS} characters.`);
+  if (!(await sendblueLine(input.orgId)))
+    throw new Error("Texting isn't set up: add a Sendblue line on Integrations.");
+
+  await prepareContact(supabaseAdmin, input, now);
+  const r = await sendTextToLead(
+    {
+      orgId: input.orgId,
+      leadId: input.leadId,
+      body,
+      createdBy: input.userId,
+      metadata: { source: "inbox" },
+    },
+    send,
+    now,
+  );
+  if (!r.ok)
+    throw new Error(
+      r.reason.startsWith("First texts")
+        ? `${r.reason} Call them instead, or text once it opens.`
+        : r.reason,
+    );
+  // Opening the thread to reply means it's been read.
   await db
     .from("crm_communication_threads")
-    .update({ last_message_at: at, unread_count: 0 })
-    .eq("id", threadId);
+    .update({ unread_count: 0 })
+    .eq("org_id", input.orgId)
+    .eq("legacy_lead_id", input.leadId)
+    .eq("channel", "sms");
   await markLeadWorked(supabaseAdmin, { ...input, via: "text" });
-  return { messageId: msg.id as string };
+  return { messageId: r.messageId };
 }

@@ -16,6 +16,7 @@ import {
   PhoneIncoming,
   Send,
   Inbox,
+  Workflow,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -58,6 +59,7 @@ export const PAGE_IDENTITY: Record<string, PageIdentity> = {
   "/leads": { eyebrow: "Sales Tracking", icon: Users },
   "/links": { eyebrow: "Sales Tracking", icon: Link2 },
   "/inbox": { eyebrow: "Sales Tracking", icon: Inbox },
+  "/automations": { eyebrow: "Sales Tracking", icon: Workflow },
   "/sms-blasts": { eyebrow: "Sales Tracking", icon: Send },
   "/eod-reports": { eyebrow: "Sales Tracking", icon: ClipboardCheck },
 

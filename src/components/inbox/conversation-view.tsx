@@ -27,6 +27,7 @@ import { preReplyIssues } from "@/lib/comms/sms-rules";
 import { replySubject } from "@/lib/comms/email-rules";
 import { ClaimBar } from "./claim-bar";
 import { ThreadItems } from "./thread-items";
+import { TemplatePicker } from "./template-picker";
 
 type Show = "all" | "messages" | "journey";
 type Mode = "text" | "email" | "call" | "note";
@@ -241,6 +242,19 @@ export function ConversationView({
                   {label}
                 </button>
               ))}
+              {access.canMessage &&
+                ((mode === "text" && textingReady && !thread.optedOut) ||
+                  (mode === "email" && emailReady && !!lead.email && !thread.emailBlocked)) && (
+                  <TemplatePicker
+                    orgId={orgId}
+                    leadId={leadId}
+                    channel={mode === "email" ? "email" : "sms"}
+                    onPick={(t) => {
+                      setDraft(t.body);
+                      if (mode === "email" && t.subject) setSubject(t.subject);
+                    }}
+                  />
+                )}
             </div>
 
             {mode === "call" ? (

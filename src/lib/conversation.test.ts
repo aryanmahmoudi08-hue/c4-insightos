@@ -18,6 +18,7 @@ const text = (
   service: null,
   author: null,
   blast: null,
+  automation: null,
 });
 
 describe("buildConversation", () => {
@@ -88,6 +89,7 @@ describe("hasReplied", () => {
       status: "received",
       error: null,
       author: null,
+      automation: null,
     };
     // An email reply doesn't lift the first-text rules: those are about texting.
     expect(hasReplied([text("a", "2026-11-25T14:00:00Z"), emailReply])).toBe(false);

@@ -53,7 +53,11 @@ export async function callPayload(orgId: string, callId: string) {
   // existed, or linking failed) still has the invitee's name and phone on
   // the delivery Calendly sent, so every call message can name the person.
   const shown: Record<string, unknown> = { ...lead };
-  if ((!shown.full_name || !shown.phone) && call.source_connector === "calendly" && call.external_id) {
+  if (
+    (!shown.full_name || !shown.phone) &&
+    call.source_connector === "calendly" &&
+    call.external_id
+  ) {
     const invitee = await calendlyInvitee(orgId, call.external_id as string);
     if (!shown.full_name && invitee.name) shown.full_name = invitee.name;
     if (!shown.phone && invitee.phone) shown.phone = invitee.phone;

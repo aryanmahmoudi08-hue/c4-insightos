@@ -249,6 +249,13 @@ export type ConversationResult = {
   } | null;
 };
 
+const automationName = (m: Record<string, unknown> | null) =>
+  m?.source === "automation"
+    ? typeof m.automation === "string"
+      ? m.automation
+      : "Automation"
+    : null;
+
 export async function loadConversation(
   db: Db,
   input: { orgId: string; leadId: string; userId: string },
@@ -403,6 +410,7 @@ export async function loadConversation(
         typeof t.metadata?.blast_id === "string"
           ? (blastName.get(t.metadata.blast_id as string) ?? "SMS blast")
           : null,
+      automation: automationName(t.metadata),
     })),
     ...emails.map((e): ConvMessage => ({
       kind: "email",
@@ -414,6 +422,7 @@ export async function loadConversation(
       status: e.status,
       error: e.error_message,
       author: e.direction === "outbound" ? nameOf(e.created_by) : null,
+      automation: automationName(e.metadata),
     })),
     ...calls.map((c): ConvMessage => ({
       kind: "call",
