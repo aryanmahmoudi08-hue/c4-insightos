@@ -19,6 +19,7 @@ import { MANAGER_ROLES } from "./lead-claims";
 import { allRoles } from "./permissions";
 import {
   FIELDS,
+  NO_SHOW_MAX_LOG_DELAY_MS,
   RECIPE_INFO,
   RECIPES,
   callVars,
@@ -192,6 +193,45 @@ async function leadThreadIds(db: Db, orgId: string, leadId: string): Promise<str
   return ((data ?? []) as Array<{ id: string }>).map((t) => t.id);
 }
 
+/**
+ * Since `since`: did they reply (any inbound message on their threads), and
+ * did someone on the team reach out (a text or email a person sent, or a
+ * dial). Automated sends have no created_by, so they don't count as the team.
+ */
+async function threadActivity(
+  db: Db,
+  orgId: string,
+  leadId: string,
+  since: string,
+): Promise<{ replied: boolean; teamReached: boolean }> {
+  const threads = await leadThreadIds(db, orgId, leadId);
+  let replied = false;
+  let teamReached = false;
+  if (threads.length) {
+    const { data: msgs } = await db
+      .from("crm_communication_messages")
+      .select("direction, created_by, created_at")
+      .in("thread_id", threads)
+      .gte("created_at", since)
+      .limit(200);
+    const list = (msgs ?? []) as Array<{ direction: string; created_by: string | null }>;
+    replied = list.some((m) => m.direction === "inbound");
+    teamReached = list.some((m) => m.direction === "outbound" && !!m.created_by);
+  }
+  return { replied, teamReached };
+}
+
+async function hasDialed(db: Db, orgId: string, leadId: string, since: string | null) {
+  let q = db
+    .from("crm_call_sessions")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("legacy_lead_id", leadId);
+  if (since) q = q.gte("created_at", since);
+  const { data } = await q.limit(1);
+  return !!data?.length;
+}
+
 /* Call reminders ---------------------------------------------------- */
 
 async function discoverCalls(db: Db, auto: AutomationRow, now: Date): Promise<Subject[]> {
@@ -299,29 +339,12 @@ async function applicationState(db: Db, orgId: string, run: RunRow, ws: Ws): Pro
   }
   if (booked) return { go: false, status: "stopped", reason: "They booked a call" };
 
-  const threads = await leadThreadIds(db, orgId, run.lead_id);
-  let teamReached = !!run.leads?.claim_worked_at;
-  if (threads.length) {
-    const { data: msgs } = await db
-      .from("crm_communication_messages")
-      .select("direction, created_by, created_at")
-      .in("thread_id", threads)
-      .gte("created_at", triggerAt)
-      .limit(200);
-    const list = (msgs ?? []) as Array<{ direction: string; created_by: string | null }>;
-    if (list.some((m) => m.direction === "inbound"))
-      return { go: false, status: "stopped", reason: "They replied" };
-    teamReached ||= list.some((m) => m.direction === "outbound" && !!m.created_by);
-  }
-  if (!teamReached) {
-    const { data: dials } = await db
-      .from("crm_call_sessions")
-      .select("id")
-      .eq("org_id", orgId)
-      .eq("legacy_lead_id", run.lead_id)
-      .limit(1);
-    teamReached = !!dials?.length;
-  }
+  const activity = await threadActivity(db, orgId, run.lead_id, triggerAt);
+  if (activity.replied) return { go: false, status: "stopped", reason: "They replied" };
+  const teamReached =
+    !!run.leads?.claim_worked_at ||
+    activity.teamReached ||
+    (await hasDialed(db, orgId, run.lead_id, null));
   return {
     go: true,
     triggerAt,
@@ -504,6 +527,138 @@ async function discoverNewClients(db: Db, auto: AutomationRow, now: Date): Promi
   return out;
 }
 
+/* No-show ----------------------------------------------------------- */
+
+type NoShowPick = {
+  id: string;
+  lead_id: string | null;
+  lead_email: string | null;
+  created_at: string;
+};
+
+/**
+ * Calls a closer marked as no-shows since the recipe was turned on. The
+ * post-call form records the outcome as its own call row, often with only
+ * the lead's email, so the lead is found by id or by email. One sequence at
+ * a time per person: a no-show logged twice (both forms), or a second one
+ * while the first sequence is still going, doesn't start another.
+ */
+async function discoverNoShows(db: Db, auto: AutomationRow, now: Date): Promise<Subject[]> {
+  const { data, error } = await db
+    .from("calls")
+    .select("id, lead_id, lead_email, created_at")
+    .eq("org_id", auto.org_id)
+    .eq("status", "no_show")
+    .gte("created_at", since(auto, now))
+    .lte("created_at", now.toISOString())
+    .order("created_at")
+    .limit(500);
+  if (error) throw new Error(error.message);
+  const calls = (data ?? []) as NoShowPick[];
+  if (!calls.length) return [];
+  const leads = new Map<string, string | null>();
+  for (const c of calls)
+    leads.set(c.id, c.lead_id ?? (await leadForEmail(db, auto.org_id, c.lead_email)));
+  const leadIds = [...new Set([...leads.values()].filter((x): x is string => !!x))];
+  if (!leadIds.length) return [];
+  const { data: runRows } = await db
+    .from("automation_runs")
+    .select("lead_id, call_id, status, trigger_at, finished_at")
+    .eq("automation_id", auto.id)
+    .in("lead_id", leadIds);
+  const runs = (runRows ?? []) as Array<{
+    lead_id: string;
+    call_id: string | null;
+    status: string;
+    trigger_at: string | null;
+    finished_at: string | null;
+  }>;
+  const t = (iso: string | null) => (iso ? new Date(iso).getTime() : NaN);
+  const covered = (leadId: string, at: number) =>
+    runs.some(
+      (r) =>
+        r.lead_id === leadId &&
+        t(r.trigger_at) <= at &&
+        (r.status === "active" || t(r.finished_at) >= at),
+    );
+  const out: Subject[] = [];
+  for (const c of calls) {
+    const leadId = leads.get(c.id);
+    if (!leadId || runs.some((r) => r.call_id === c.id)) continue;
+    if (covered(leadId, t(c.created_at))) continue;
+    runs.push({
+      lead_id: leadId,
+      call_id: c.id,
+      status: "active",
+      trigger_at: c.created_at,
+      finished_at: null,
+    });
+    out.push({
+      subject_key: `noshow:${c.id}`,
+      lead_id: leadId,
+      call_id: c.id,
+      trigger_at: c.created_at,
+    });
+  }
+  return out;
+}
+
+async function noShowState(db: Db, orgId: string, run: RunRow, ws: Ws): Promise<RunState> {
+  const call = run.calls;
+  if (!call) return { go: false, status: "stopped", reason: "The call was removed" };
+  if (call.status !== "no_show")
+    return { go: false, status: "stopped", reason: "No longer marked a no-show" };
+  const triggerAt = run.trigger_at ?? call.created_at;
+  if (
+    call.scheduled_for &&
+    new Date(triggerAt).getTime() - new Date(call.scheduled_for).getTime() >
+      NO_SHOW_MAX_LOG_DELAY_MS
+  )
+    return {
+      go: false,
+      status: "stopped",
+      reason: "Marked a no-show more than two days after the call.",
+    };
+
+  // Booked again: any call for them logged after the no-show that isn't
+  // another no-show record or a cancelled booking.
+  const email = normalizeEmail(run.leads?.email ?? call.lead_email);
+  const later = (q: ReturnType<Db["from"]>) =>
+    q
+      .eq("org_id", orgId)
+      .gt("created_at", triggerAt)
+      .neq("status", "no_show")
+      .eq("cancelled", false)
+      .limit(1);
+  const { data: byId } = await later(db.from("calls").select("id").eq("lead_id", run.lead_id));
+  let rebooked = !!byId?.length;
+  if (!rebooked && email) {
+    const { data: byEmail } = await later(
+      db
+        .from("calls")
+        .select("id")
+        .ilike(
+          "lead_email",
+          email.replace(/[\\%_]/g, (c) => `\\${c}`),
+        ),
+    );
+    rebooked = !!byEmail?.length;
+  }
+  if (rebooked) return { go: false, status: "stopped", reason: "They booked again" };
+
+  const activity = await threadActivity(db, orgId, run.lead_id, triggerAt);
+  if (activity.replied) return { go: false, status: "stopped", reason: "They replied" };
+  const teamReached = activity.teamReached || (await hasDialed(db, orgId, run.lead_id, triggerAt));
+  return {
+    go: true,
+    triggerAt,
+    callAt: null,
+    email: run.leads?.email ?? call.lead_email,
+    vars: { ...baseVars(run, ws), closer_name: call.closer_name?.trim() || null },
+    skipSms: teamReached ? "Someone on the team already reached out." : undefined,
+  };
+}
+
 const RECIPE_RUNNERS: Record<
   Recipe,
   {
@@ -522,6 +677,10 @@ const RECIPE_RUNNERS: Record<
   payment_failed: {
     discover: discoverFailedPayments,
     state: (db, o, run, ws) => failedPaymentState(db, o, run, ws),
+  },
+  no_show: {
+    discover: discoverNoShows,
+    state: (db, o, run, ws) => noShowState(db, o, run, ws),
   },
   welcome: {
     discover: discoverNewClients,
@@ -572,6 +731,7 @@ const SUBJECT_NOUN: Record<Recipe, string> = {
   applied_not_booked: "lead",
   payment_failed: "payment",
   welcome: "client",
+  no_show: "no-show",
 };
 
 function missingReason(field: string, recipe: Recipe): string {

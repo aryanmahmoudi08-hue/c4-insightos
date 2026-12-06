@@ -202,6 +202,17 @@ describe("stepProblems", () => {
   it.each(RECIPES)("accepts the standard %s steps", (r) => {
     expect(stepProblems(RECIPE_INFO[r].defaultSteps, r)).toEqual([]);
   });
+  it.each(RECIPES)("puts no link in a standard %s text", (r) => {
+    // Sendblue's first-text rule skips a text with a link to anyone who
+    // hasn't replied yet, so a default text with one would rarely send.
+    for (const s of RECIPE_INFO[r].defaultSteps.filter((x) => x.channel === "sms"))
+      expect(s.body, s.id).not.toMatch(/\{(booking_link|call_link)\}|https?:\/\//);
+  });
+  it("gives the no-show recipe no call timing but the closer's name", () => {
+    expect(RECIPE_INFO.no_show.hasCall).toBe(false);
+    expect(RECIPE_INFO.no_show.fields).toContain("closer_name");
+    expect(RECIPE_INFO.no_show.fields).not.toContain("call_time");
+  });
   it("keeps each recipe to its own timing and fields", () => {
     const steps: Step[] = [
       { id: "a", channel: "sms", when: { kind: "before_call", minutes: 60 }, body: "Hi" },

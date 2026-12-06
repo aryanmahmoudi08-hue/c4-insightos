@@ -75,8 +75,27 @@ email, then a text ten minutes later. Once per client; their later payments,
 and clients who paid before it was turned on, get nothing. Same lead
 requirement as Payment failed.
 
-Fields `{amount}` and `{offer_name}` exist in Payment failed and Welcome only;
-`{booking_link}` everywhere.
+## No-show
+
+Starts when a closer marks a call "No Show", from the post-call form or "Log
+a sales call" on the Closer page. Standard steps: a text ten minutes later
+offering a new time, an email with the booking link a day later, and a last
+text three days later. The texts offer to send the link rather than include
+it, because of Sendblue's no-links-before-a-reply rule.
+
+- Stops when they book again (any later call for them that isn't another
+  no-show record or a cancelled booking) or reply.
+- Texts are skipped if someone on the team texted, emailed or dialed them
+  after the no-show; the email still goes.
+- One sequence at a time per person: a no-show logged twice (both forms), or
+  a second no-show while the first sequence is running, doesn't start another.
+- Nothing for a no-show marked more than two days after the call ("we missed
+  you" reads wrong by then), or one the closer changes from "No Show".
+- The post-call form often records only the lead's email; the lead is found
+  by id or by that email. Someone who was never a lead gets nothing.
+
+Fields `{amount}` and `{offer_name}` exist in Payment failed and Welcome only,
+`{closer_name}` in Call reminders and No-show; `{booking_link}` everywhere.
 
 ## Message templates
 

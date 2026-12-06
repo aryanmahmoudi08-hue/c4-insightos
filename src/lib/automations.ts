@@ -18,6 +18,7 @@ export const RECIPES = [
   "applied_not_booked",
   "payment_failed",
   "welcome",
+  "no_show",
 ] as const;
 export type Recipe = (typeof RECIPES)[number];
 
@@ -64,6 +65,12 @@ const CALL_FIELDS = [
 /** What Inbox templates can fill: the lead, the workspace and their next call. */
 export const TEMPLATE_FIELDS: readonly Field[] = CALL_FIELDS;
 const PAYMENT_FIELDS = [...LEAD_FIELDS, "amount", "offer_name"] as const satisfies readonly Field[];
+const NO_SHOW_FIELDS = [...LEAD_FIELDS, "closer_name"] as const satisfies readonly Field[];
+
+/** A no-show marked longer than this after the call gets no sequence: "we
+ *  missed you" days later reads wrong. The form stores a bare call date as
+ *  that day's midnight, so this leaves a full day for late logging. */
+export const NO_SHOW_MAX_LOG_DELAY_MS = 2 * 24 * 3600_000;
 
 export const RECIPE_INFO: Record<Recipe, RecipeInfo> = {
   call_reminders: {
@@ -176,6 +183,38 @@ export const RECIPE_INFO: Record<Recipe, RecipeInfo> = {
         channel: "sms",
         when: { kind: "after_trigger", minutes: 10 },
         body: "Hi {first_name}, welcome to {business_name}! Save this number, it's the quickest way to reach us.",
+      },
+    ],
+  },
+  no_show: {
+    name: "No-show",
+    trigger: "A closer marks a call as a no-show",
+    onTrigger: "When marked",
+    stops:
+      "Stops when they book again or reply. Texts are skipped if someone on the team already reached out. One at a time per person.",
+    hasCall: false,
+    fields: NO_SHOW_FIELDS,
+    turnOn:
+      "Calls marked as no-shows from now on get these. Earlier no-shows get nothing, and nor does one marked more than two days after the call.",
+    defaultSteps: [
+      {
+        id: "rebook_text",
+        channel: "sms",
+        when: { kind: "after_trigger", minutes: 10 },
+        body: "Hi {first_name}, it's {business_name}. Looks like we missed each other on the call. No worries! Want me to send you a link to grab a new time?",
+      },
+      {
+        id: "rebook_email",
+        channel: "email",
+        when: { kind: "after_trigger", minutes: 24 * 60 },
+        subject: "Want to find a new time?",
+        body: "Hi {first_name},\n\nWe missed you on our call. Things come up, so no stress.\n\nIf you'd still like to chat, pick a new time here: {booking_link}\n\nOr reply to this email and we'll sort one out.\n\n{business_name}",
+      },
+      {
+        id: "rebook_last",
+        channel: "sms",
+        when: { kind: "after_trigger", minutes: 3 * 24 * 60 },
+        body: "Hi {first_name}, still keen to chat? Reply here and I'll send you a link to pick a new time.",
       },
     ],
   },

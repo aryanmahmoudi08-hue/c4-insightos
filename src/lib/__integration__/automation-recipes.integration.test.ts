@@ -351,6 +351,7 @@ describe.skipIf(!isLocal)("more automation recipes", () => {
       ["applied_not_booked", true],
       ["payment_failed", true],
       ["welcome", true],
+      ["no_show", false],
     ]);
   });
 });
