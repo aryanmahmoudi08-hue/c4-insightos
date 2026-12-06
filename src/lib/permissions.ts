@@ -54,6 +54,13 @@ export const RESOURCES: ResourceDef[] = [
     edit: "Drag leads between stages, and open the Calendly book / cancel / reschedule links on a card.",
   },
   {
+    key: "inbox",
+    label: "Inbox",
+    group: "Sales",
+    view: "Conversations with leads (texts, calls, team notes and each lead's journey in one thread), and the pool of new leads waiting to be claimed. Reps see their own leads, new leads and leads they have a call with; managers see every conversation.",
+    edit: "Claim new leads, text leads, and add team notes. Managers can also hand a lead to another rep.",
+  },
+  {
     key: "sms_blasts",
     label: "SMS Blasts",
     group: "Sales",
@@ -252,6 +259,7 @@ export const PATH_TO_RESOURCE: Record<string, string> = {
   "/home": "home",
   "/dashboard": "dashboard",
   "/crm": "crm",
+  "/inbox": "inbox",
   "/sms-blasts": "sms_blasts",
   "/leads": "leads",
   "/links": "links",
@@ -465,6 +473,7 @@ const REP_VISIBLE_RESOURCES = [
   "home",
   "dashboard",
   "crm",
+  "inbox",
   "leads",
   "links",
   "team",
@@ -485,6 +494,7 @@ const SALES_MANAGER_VISIBLE = [
   "home",
   "dashboard",
   "crm",
+  "inbox",
   "sms_blasts",
   "leads",
   "links",
@@ -510,6 +520,7 @@ const SALES_MANAGER_VISIBLE = [
  * them even though they're visible. */
 const SALES_MANAGER_EDITABLE = [
   "crm",
+  "inbox",
   "sms_blasts",
   "leads",
   "links",
@@ -559,12 +570,12 @@ export function defaultPerm(
     case "setter":
       return {
         can_view: REP_VISIBLE_RESOURCES.includes(resource),
-        can_edit: ["leads", "links", "dm_setter", "eod_reports"].includes(resource),
+        can_edit: ["inbox", "leads", "links", "dm_setter", "eod_reports"].includes(resource),
       };
     case "inbound_dialer":
       return {
         can_view: REP_VISIBLE_RESOURCES.includes(resource),
-        can_edit: ["leads", "links", "inbound_dialer", "eod_reports"].includes(resource),
+        can_edit: ["inbox", "leads", "links", "inbound_dialer", "eod_reports"].includes(resource),
       };
     case "closer":
       // Closer sees everything a rep sees, plus Payments (so they can see
@@ -573,7 +584,9 @@ export function defaultPerm(
       // on top of their usual own-dashboard/leads/EOD editing.
       return {
         can_view: REP_VISIBLE_RESOURCES.includes(resource) || resource === "payments",
-        can_edit: ["leads", "links", "closer", "eod_reports", "team_calendar"].includes(resource),
+        can_edit: ["inbox", "leads", "links", "closer", "eod_reports", "team_calendar"].includes(
+          resource,
+        ),
       };
     default: // viewer — same reach as a rep, but read-only everywhere.
       return { can_view: REP_VISIBLE_RESOURCES.includes(resource), can_edit: false };

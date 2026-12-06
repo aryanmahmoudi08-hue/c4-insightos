@@ -33,6 +33,7 @@ import { Route as AuthenticatedHelpRouteImport } from './routes/_authenticated.h
 import { Route as AuthenticatedHiringRouteImport } from './routes/_authenticated.hiring'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated.home'
 import { Route as AuthenticatedInboundDialerRouteImport } from './routes/_authenticated.inbound-dialer'
+import { Route as AuthenticatedInboxRouteImport } from './routes/_authenticated.inbox'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated.integrations'
 import { Route as AuthenticatedLeadsRouteImport } from './routes/_authenticated.leads'
 import { Route as AuthenticatedLinksRouteImport } from './routes/_authenticated.links'
@@ -194,6 +195,11 @@ const AuthenticatedInboundDialerRoute =
     path: '/inbound-dialer',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedInboxRoute = AuthenticatedInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedIntegrationsRoute =
   AuthenticatedIntegrationsRouteImport.update({
     id: '/integrations',
@@ -413,6 +419,7 @@ export interface FileRoutesByFullPath {
   '/hiring': typeof AuthenticatedHiringRoute
   '/home': typeof AuthenticatedHomeRoute
   '/inbound-dialer': typeof AuthenticatedInboundDialerRoute
+  '/inbox': typeof AuthenticatedInboxRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/leads': typeof AuthenticatedLeadsRoute
   '/links': typeof AuthenticatedLinksRoute
@@ -475,6 +482,7 @@ export interface FileRoutesByTo {
   '/hiring': typeof AuthenticatedHiringRoute
   '/home': typeof AuthenticatedHomeRoute
   '/inbound-dialer': typeof AuthenticatedInboundDialerRoute
+  '/inbox': typeof AuthenticatedInboxRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/leads': typeof AuthenticatedLeadsRoute
   '/links': typeof AuthenticatedLinksRoute
@@ -539,6 +547,7 @@ export interface FileRoutesById {
   '/_authenticated/hiring': typeof AuthenticatedHiringRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/inbound-dialer': typeof AuthenticatedInboundDialerRoute
+  '/_authenticated/inbox': typeof AuthenticatedInboxRoute
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
   '/_authenticated/leads': typeof AuthenticatedLeadsRoute
   '/_authenticated/links': typeof AuthenticatedLinksRoute
@@ -603,6 +612,7 @@ export interface FileRouteTypes {
     | '/hiring'
     | '/home'
     | '/inbound-dialer'
+    | '/inbox'
     | '/integrations'
     | '/leads'
     | '/links'
@@ -665,6 +675,7 @@ export interface FileRouteTypes {
     | '/hiring'
     | '/home'
     | '/inbound-dialer'
+    | '/inbox'
     | '/integrations'
     | '/leads'
     | '/links'
@@ -728,6 +739,7 @@ export interface FileRouteTypes {
     | '/_authenticated/hiring'
     | '/_authenticated/home'
     | '/_authenticated/inbound-dialer'
+    | '/_authenticated/inbox'
     | '/_authenticated/integrations'
     | '/_authenticated/leads'
     | '/_authenticated/links'
@@ -968,6 +980,13 @@ declare module '@tanstack/react-router' {
       path: '/inbound-dialer'
       fullPath: '/inbound-dialer'
       preLoaderRoute: typeof AuthenticatedInboundDialerRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/inbox': {
+      id: '/_authenticated/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AuthenticatedInboxRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/integrations': {
@@ -1249,6 +1268,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedHiringRoute: typeof AuthenticatedHiringRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedInboundDialerRoute: typeof AuthenticatedInboundDialerRoute
+  AuthenticatedInboxRoute: typeof AuthenticatedInboxRoute
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
   AuthenticatedLeadsRoute: typeof AuthenticatedLeadsRoute
   AuthenticatedLinksRoute: typeof AuthenticatedLinksRoute
@@ -1283,6 +1303,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedHiringRoute: AuthenticatedHiringRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedInboundDialerRoute: AuthenticatedInboundDialerRoute,
+  AuthenticatedInboxRoute: AuthenticatedInboxRoute,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
   AuthenticatedLeadsRoute: AuthenticatedLeadsRoute,
   AuthenticatedLinksRoute: AuthenticatedLinksRoute,

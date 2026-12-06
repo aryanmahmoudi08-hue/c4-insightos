@@ -196,7 +196,15 @@ export function buildLeadJourney(input: JourneyInput): {
         at: bookedAt,
         kind: "call",
         title: "Booked a call",
-        detail: c.scheduled_for ? `for ${new Date(c.scheduled_for).toLocaleString()}` : null,
+        detail: c.scheduled_for
+          ? `for ${new Date(c.scheduled_for).toLocaleString(undefined, {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            })}`
+          : null,
       });
     }
     const when = c.scheduled_for ?? bookedAt;

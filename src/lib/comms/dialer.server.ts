@@ -14,6 +14,7 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { allRoles } from "../permissions";
+import { markLeadWorked, prepareContact } from "../lead-claims.server";
 import { twilioConfig } from "./comms-config.server";
 import { buildVoiceAccessToken, voiceIdentityForUser } from "./twilio-voice-token";
 import { formatPhone, toE164 } from "./phone";
@@ -95,13 +96,8 @@ export async function startDialerCall(orgId: string, userId: string, leadId: str
   const line = await callerIdLine(orgId);
   if (!line) throw new Error("Add your Twilio phone number on Integrations before calling.");
 
-  const { data: lead } = await db
-    .from("leads")
-    .select("id, full_name, phone")
-    .eq("org_id", orgId)
-    .eq("id", leadId)
-    .maybeSingle();
-  if (!lead) throw new Error("Lead not found.");
+  // May this rep call them? A new lead in the pool is claimed by calling it.
+  const { lead } = await prepareContact(supabaseAdmin, { orgId, leadId, userId });
   const to = toE164(lead.phone);
   if (!to)
     throw new Error(
@@ -127,6 +123,8 @@ export async function startDialerCall(orgId: string, userId: string, leadId: str
     .select("id")
     .single();
   if (error) throw new Error(`Could not start the call: ${error.message}`);
+  // A dial from the dialer is reaching out: the lead is now theirs.
+  await markLeadWorked(supabaseAdmin, { orgId, leadId, userId, via: "call" });
   return {
     sessionId: session.id as string,
     to: formatPhone(to),

@@ -11,6 +11,7 @@ import {
   Video,
   GitBranch,
   MessageSquare,
+  Inbox,
   PhoneCall,
   Users,
   BadgeCheck,
@@ -125,6 +126,7 @@ const MAIN_NAV: NavItem[] = [{ to: "/dashboard", label: "Main Hub", icon: Layout
 
 const SALES_NAV: NavItem[] = [
   { to: "/crm", label: "CRM", icon: KanbanSquare },
+  { to: "/inbox", label: "Inbox", icon: Inbox },
   { to: "/leads", label: "Leads", icon: Users },
   { to: "/links", label: "Link builder", icon: Link2 },
   { to: "/sms-blasts", label: "SMS Blasts", icon: Send },

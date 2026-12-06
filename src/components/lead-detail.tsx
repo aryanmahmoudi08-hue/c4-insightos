@@ -8,7 +8,7 @@
  */
 import { CallLeadButton } from "@/components/dialer/call-lead-button";
 import { LeadJourney } from "@/components/lead-journey";
-import { LeadCommsHistory } from "@/components/dialer/lead-comms-history";
+import { ConversationView } from "@/components/inbox/conversation-view";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
@@ -342,7 +342,7 @@ export function LeadDetail({
           <TabsTrigger value="notes">Notes / Activity</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="transcripts">Transcripts</TabsTrigger>
-          <TabsTrigger value="comms">Calls &amp; texts</TabsTrigger>
+          <TabsTrigger value="comms">Conversation</TabsTrigger>
         </TabsList>
 
         <TabsContent value="application" className="space-y-3">
@@ -467,7 +467,11 @@ export function LeadDetail({
 
         <TabsContent value="comms" className="space-y-3">
           {orgId && !devBypass ? (
-            <LeadCommsHistory orgId={orgId} leadId={lead.id} />
+            <ConversationView
+              orgId={orgId}
+              leadId={lead.id}
+              className="h-[560px] overflow-hidden rounded-lg border border-border"
+            />
           ) : (
             <p className="text-xs text-muted-foreground">Not available in dev preview.</p>
           )}
