@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { getConversationFn, listClaimersFn, reassignLeadFn } from "@/lib/conversation.functions";
 import { formatPhone, toE164 } from "@/lib/comms/phone";
 import { LEAD_STATUS_LABELS } from "@/lib/comms/sms-audience";
+import type { ConversationResult } from "@/lib/conversation.server";
 
 const day = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—";
@@ -16,23 +17,28 @@ export function LeadPanel({
   orgId,
   leadId,
   isManager,
+  demo,
 }: {
   orgId: string;
   leadId: string;
   isManager: boolean;
+  /** Mock Data: show this fixture, and offer nothing that would write. */
+  demo?: ConversationResult | null;
 }) {
+  const isDemo = demo !== undefined;
   const qc = useQueryClient();
   const get = useServerFn(getConversationFn);
   const listClaimers = useServerFn(listClaimersFn);
   const reassign = useServerFn(reassignLeadFn);
   const q = useQuery({
     queryKey: ["conversation", orgId, leadId],
+    enabled: !isDemo,
     queryFn: () => get({ data: { orgId, leadId } }),
     refetchInterval: 15_000,
   });
   const reps = useQuery({
     queryKey: ["claimers", orgId],
-    enabled: isManager,
+    enabled: isManager && !isDemo,
     queryFn: () => listClaimers({ data: { orgId } }),
   });
   const hand = useMutation({
@@ -45,7 +51,7 @@ export function LeadPanel({
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const d = q.data;
+  const d = isDemo ? demo : q.data;
   if (!d) return null;
   const s = d.thread?.summary;
   const rows: [string, string][] = [
@@ -88,13 +94,15 @@ export function LeadPanel({
             </div>
           ))}
         </dl>
-        <Link
-          to="/leads"
-          search={{ leadId }}
-          className="mt-2 inline-block text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-        >
-          Open in Leads
-        </Link>
+        {!isDemo && (
+          <Link
+            to="/leads"
+            search={{ leadId }}
+            className="mt-2 inline-block text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Open in Leads
+          </Link>
+        )}
       </div>
 
       {s && (
@@ -146,7 +154,7 @@ export function LeadPanel({
         </div>
       )}
 
-      {isManager && d.claim.state !== "dm" && (reps.data?.length ?? 0) > 0 && (
+      {isManager && !isDemo && d.claim.state !== "dm" && (reps.data?.length ?? 0) > 0 && (
         <div>
           <label htmlFor="hand-to" className="mb-1.5 block text-2xs text-muted-foreground">
             Hand this lead to

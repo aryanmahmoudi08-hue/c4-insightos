@@ -1,9 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Inbox as InboxIcon } from "lucide-react";
 import { TopBar } from "@/components/app-sidebar";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
+import { useDemoMode } from "@/hooks/use-demo-mode";
+import { DemoModeBanner } from "@/components/demo-mode-banner";
+import { buildDemoInbox, isDemoLeadId } from "@/lib/demo-inbox";
 import { cn } from "@/lib/utils";
 import { getInboxFn } from "@/lib/conversation.functions";
 import type { InboxView } from "@/lib/conversation.server";
@@ -24,21 +28,34 @@ export const Route = createFileRoute("/_authenticated/inbox")({
 
 function Inbox() {
   const { data: org } = useCurrentOrg();
-  const { devBypass } = useAuth();
+  const { devBypass, user } = useAuth();
   const orgId = (org as { org_id?: string } | undefined)?.org_id;
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/inbox" });
   const view: InboxView = search.view ?? "new";
-  const selected = search.lead;
+  const { demoMode } = useDemoMode();
+  // A mock lead left in the address after Mock Data is turned off isn't a lead.
+  const selected =
+    search.lead && (demoMode || !isDemoLeadId(search.lead)) ? search.lead : undefined;
   const getInbox = useServerFn(getInboxFn);
 
   const list = useQuery({
     queryKey: ["inbox", orgId, view],
-    enabled: !!orgId && !devBypass,
+    enabled: !!orgId && !devBypass && !demoMode,
     queryFn: () => getInbox({ data: { orgId: orgId!, view } }),
     refetchInterval: 15_000,
   });
-  const isManager = list.data?.isManager ?? false;
+  // Mock Data swaps every source on this page together: the list, the thread
+  // and the side panel all read the same fixtures, never a real row beside one.
+  const demo = useMemo(
+    () => (demoMode && user ? buildDemoInbox({ id: user.id, name: "You" }) : null),
+    // Rebuilt when the view changes so "3 minutes ago" stays true.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [demoMode, user?.id, view],
+  );
+  const rows = demo ? demo.rows(view) : (list.data?.rows ?? []);
+  const isManager = demo ? true : (list.data?.isManager ?? false);
+  const demoThread = demo && selected ? demo.conversation(selected) : null;
 
   const go = (next: { view?: InboxView; lead?: string | undefined }) =>
     navigate({ search: (s) => ({ ...s, ...next }), replace: true });
@@ -49,15 +66,18 @@ function Inbox() {
         title="Inbox"
         subtitle="Every lead's texts, calls, notes and journey in one thread. New leads wait here to be claimed."
       />
-      <div className="p-2 md:p-4">
-        {devBypass || !orgId ? (
+      <div className="space-y-2 p-2 md:p-4">
+        {demo && <DemoModeBanner demoMode />}
+        {!demo && (devBypass || !orgId) ? (
           <p className="p-6 text-sm text-muted-foreground">
             The Inbox needs a signed-in workspace.
           </p>
         ) : (
           <div
             className={cn(
-              "grid h-[calc(100dvh-15rem)] min-h-[520px] overflow-hidden rounded-xl border border-border bg-card",
+              "grid min-h-[520px] overflow-hidden rounded-xl border border-border bg-card",
+              // The Mock Data banner takes about 3rem above the box.
+              demo ? "h-[calc(100dvh-18rem)]" : "h-[calc(100dvh-15rem)]",
               "grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_280px]",
             )}
           >
@@ -70,8 +90,8 @@ function Inbox() {
               <InboxList
                 view={view}
                 onView={(v) => go({ view: v })}
-                rows={list.data?.rows ?? []}
-                loading={list.isLoading}
+                rows={rows}
+                loading={!demo && list.isLoading}
                 selected={selected}
                 onSelect={(lead) => go({ lead })}
                 isManager={isManager}
@@ -90,8 +110,9 @@ function Inbox() {
                   </button>
                   <ConversationView
                     key={selected}
-                    orgId={orgId}
+                    orgId={orgId ?? ""}
                     leadId={selected}
+                    demo={demo ? demoThread : undefined}
                     className="min-h-0 flex-1"
                   />
                 </>
@@ -106,7 +127,14 @@ function Inbox() {
             </div>
 
             <div className="hidden min-h-0 border-l border-border xl:block">
-              {selected && <LeadPanel orgId={orgId} leadId={selected} isManager={isManager} />}
+              {selected && (
+                <LeadPanel
+                  orgId={orgId ?? ""}
+                  leadId={selected}
+                  isManager={isManager}
+                  demo={demo ? demoThread : undefined}
+                />
+              )}
             </div>
           </div>
         )}

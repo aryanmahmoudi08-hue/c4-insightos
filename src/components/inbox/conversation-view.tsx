@@ -23,6 +23,7 @@ import {
   sendLeadTextFn,
 } from "@/lib/conversation.functions";
 import { buildConversation } from "@/lib/conversation";
+import type { ConversationResult } from "@/lib/conversation.server";
 import { preReplyIssues } from "@/lib/comms/sms-rules";
 import { replySubject } from "@/lib/comms/email-rules";
 import { ClaimBar } from "./claim-bar";
@@ -32,15 +33,22 @@ import { TemplatePicker } from "./template-picker";
 type Show = "all" | "messages" | "journey";
 type Mode = "text" | "email" | "call" | "note";
 
+const MOCK_NOTICE = "Mock Data is on. Nothing was sent or saved.";
+
 export function ConversationView({
   orgId,
   leadId,
   className,
+  demo,
 }: {
   orgId: string;
   leadId: string;
   className?: string;
+  /** Mock Data: show this fixture instead of loading, and send nothing.
+   *  null = Mock Data is on but this lead isn't one of its leads. */
+  demo?: ConversationResult | null;
 }) {
+  const isDemo = demo !== undefined;
   const qc = useQueryClient();
   const get = useServerFn(getConversationFn);
   const claim = useServerFn(claimLeadFn);
@@ -48,8 +56,9 @@ export function ConversationView({
   const sendText = useServerFn(sendLeadTextFn);
   const sendEmail = useServerFn(sendLeadEmailFn);
   const addNote = useServerFn(addLeadNoteFn);
-  const textingReady = useFeatureReady("texting");
-  const emailReady = useFeatureReady("email");
+  // Mock Data shows the composer as it looks once texting and email are set up.
+  const textingReady = useFeatureReady("texting") || isDemo;
+  const emailReady = useFeatureReady("email") || isDemo;
 
   const [show, setShow] = useState<Show>("all");
   const [mode, setMode] = useState<Mode>("text");
@@ -58,12 +67,23 @@ export function ConversationView({
   const bottom = useRef<HTMLDivElement>(null);
 
   const key = ["conversation", orgId, leadId];
-  const q = useQuery({
+  const live = useQuery({
     queryKey: key,
+    enabled: !isDemo,
     queryFn: () => get({ data: { orgId, leadId } }),
     refetchInterval: 15_000,
   });
+  const q = isDemo
+    ? {
+        data: demo ?? undefined,
+        isLoading: false,
+        isError: !demo,
+        error: demo ? null : new Error("This lead isn't part of the mock data."),
+        dataUpdatedAt: 0,
+      }
+    : live;
   const refresh = () => {
+    if (isDemo) return;
     qc.invalidateQueries({ queryKey: key });
     qc.invalidateQueries({ queryKey: ["inbox", orgId] });
   };
@@ -77,15 +97,18 @@ export function ConversationView({
   );
   // Opening a thread marks it read; let the list catch up.
   useEffect(() => {
-    if (q.dataUpdatedAt) qc.invalidateQueries({ queryKey: ["inbox", orgId] });
+    if (!isDemo && q.dataUpdatedAt) qc.invalidateQueries({ queryKey: ["inbox", orgId] });
   }, [leadId, q.dataUpdatedAt === 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const count = q.data?.thread?.messages.length ?? 0;
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [leadId, count, show]);
 
+  const mockOnly = () => {
+    throw new Error(MOCK_NOTICE);
+  };
   const doClaim = useMutation({
-    mutationFn: () => claim({ data: { orgId, leadId } }),
+    mutationFn: () => (isDemo ? mockOnly() : claim({ data: { orgId, leadId } })),
     onSuccess: () => {
       toast.success("It's yours. Text or call them within 5 minutes to keep it.");
       refresh();
@@ -96,7 +119,7 @@ export function ConversationView({
     },
   });
   const doRelease = useMutation({
-    mutationFn: () => release({ data: { orgId, leadId } }),
+    mutationFn: () => (isDemo ? mockOnly() : release({ data: { orgId, leadId } })),
     onSuccess: () => {
       toast.success("Back in the pool for someone else.");
       refresh();
@@ -105,6 +128,7 @@ export function ConversationView({
   });
   const send = useMutation({
     mutationFn: async () => {
+      if (isDemo) mockOnly();
       const body = draft.trim();
       if (mode === "note") await addNote({ data: { orgId, leadId, body } });
       else if (mode === "email")
@@ -242,7 +266,8 @@ export function ConversationView({
                   {label}
                 </button>
               ))}
-              {access.canMessage &&
+              {!isDemo &&
+                access.canMessage &&
                 ((mode === "text" && textingReady && !thread.optedOut) ||
                   (mode === "email" && emailReady && !!lead.email && !thread.emailBlocked)) && (
                   <TemplatePicker
@@ -258,7 +283,11 @@ export function ConversationView({
             </div>
 
             {mode === "call" ? (
-              access.canMessage ? (
+              isDemo ? (
+                <p className="text-xs text-muted-foreground">
+                  Calling is off while Mock Data is on, so no real number is dialed.
+                </p>
+              ) : access.canMessage ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <CallLeadButton leadId={lead.id} phone={lead.phone} />
                   <span className="text-2xs text-muted-foreground">

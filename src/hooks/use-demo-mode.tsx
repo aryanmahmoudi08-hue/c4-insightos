@@ -8,7 +8,9 @@ const KEY = "c4-demo-preview-mode";
  * surface opts in individually by branching on `demoMode` in its own
  * queries; participating surfaces currently include Main Hub, Attribution
  * Command Center, Calls on Calendar, Mentees, Closer, and DM Setter/Inbound
- * Dialer's primary range-scoped KPI queries. A handful of secondary,
+ * Dialer's primary range-scoped KPI queries, and the Inbox (list, thread and
+ * side panel all swap to `demo-inbox.ts`; claiming, sending and calling are
+ * blocked while it's on). A handful of secondary,
  * independently-ranged instruments on those same pages (e.g. the Closer and
  * DM Setter/Inbound Dialer Leaderboards, Closer's Objections panel, the
  * Dialer's Speed to Lead card) deliberately do NOT swap to demo data —
