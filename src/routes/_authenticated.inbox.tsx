@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Inbox as InboxIcon } from "lucide-react";
@@ -14,6 +15,7 @@ import type { InboxView } from "@/lib/conversation.server";
 import { InboxList } from "@/components/inbox/inbox-list";
 import { ConversationView } from "@/components/inbox/conversation-view";
 import { LeadPanel } from "@/components/inbox/lead-panel";
+import { LeadPopup } from "@/components/lead-popup";
 
 const VIEWS: InboxView[] = ["new", "mine", "all"];
 
@@ -56,6 +58,17 @@ function Inbox() {
   const rows = demo ? demo.rows(view) : (list.data?.rows ?? []);
   const isManager = demo ? true : (list.data?.isManager ?? false);
   const demoThread = demo && selected ? demo.conversation(selected) : null;
+
+  const [popupLead, setPopupLead] = useState<string | null>(null);
+  const openLead = () => {
+    if (!selected) return;
+    // Mock leads aren't in the database, so there's no full record to open.
+    if (demo) {
+      toast("The lead pop-up opens for real leads. Turn off Mock data to use it.");
+      return;
+    }
+    setPopupLead(selected);
+  };
 
   const go = (next: { view?: InboxView; lead?: string | undefined }) =>
     navigate({ search: (s) => ({ ...s, ...next }), replace: true });
@@ -113,6 +126,7 @@ function Inbox() {
                     orgId={orgId ?? ""}
                     leadId={selected}
                     demo={demo ? demoThread : undefined}
+                    onOpenLead={openLead}
                     className="min-h-0 flex-1"
                   />
                 </>
@@ -133,12 +147,14 @@ function Inbox() {
                   leadId={selected}
                   isManager={isManager}
                   demo={demo ? demoThread : undefined}
+                  onOpenLead={openLead}
                 />
               )}
             </div>
           </div>
         )}
       </div>
+      {orgId && <LeadPopup orgId={orgId} leadId={popupLead} onClose={() => setPopupLead(null)} />}
     </>
   );
 }

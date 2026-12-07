@@ -18,10 +18,13 @@ export function LeadPanel({
   leadId,
   isManager,
   demo,
+  onOpenLead,
 }: {
   orgId: string;
   leadId: string;
   isManager: boolean;
+  /** Clicking the name opens the lead pop-up. */
+  onOpenLead?: () => void;
   /** Mock Data: show this fixture, and offer nothing that would write. */
   demo?: ConversationResult | null;
 }) {
@@ -85,7 +88,18 @@ export function LeadPanel({
     <div className="space-y-5 overflow-y-auto p-4 text-xs">
       <div>
         <div className="mb-1.5 text-2xs text-muted-foreground">Lead</div>
-        <div className="mb-2 text-sm font-semibold">{d.lead.name}</div>
+        {onOpenLead ? (
+          <button
+            type="button"
+            onClick={onOpenLead}
+            className="mb-2 block max-w-full truncate text-left text-sm font-semibold underline-offset-2 hover:underline"
+            title="Open this lead"
+          >
+            {d.lead.name}
+          </button>
+        ) : (
+          <div className="mb-2 text-sm font-semibold">{d.lead.name}</div>
+        )}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
           {rows.map(([k, v]) => (
             <div key={k} className="contents">

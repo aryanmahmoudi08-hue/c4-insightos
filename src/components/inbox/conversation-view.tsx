@@ -7,7 +7,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, Lock, Mail, MessageSquare, Phone, Send, StickyNote } from "lucide-react";
+import {
+  ChevronRight,
+  Loader2,
+  Lock,
+  Mail,
+  MessageSquare,
+  Phone,
+  Send,
+  StickyNote,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,10 +49,14 @@ export function ConversationView({
   leadId,
   className,
   demo,
+  onOpenLead,
 }: {
   orgId: string;
   leadId: string;
   className?: string;
+  /** Shows the lead's name at the top; clicking it calls this (the Inbox
+   *  opens the lead pop-up). Left out where the lead is already on screen. */
+  onOpenLead?: () => void;
   /** Mock Data: show this fixture instead of loading, and send nothing.
    *  null = Mock Data is on but this lead isn't one of its leads. */
   demo?: ConversationResult | null;
@@ -179,6 +192,19 @@ export function ConversationView({
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
+      {onOpenLead && (
+        <button
+          type="button"
+          onClick={onOpenLead}
+          className="group flex items-center gap-1 border-b border-border px-4 py-2.5 text-left"
+          title="Open this lead"
+        >
+          <span className="truncate text-sm font-semibold group-hover:underline group-hover:underline-offset-2">
+            {lead.name}
+          </span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
+        </button>
+      )}
       <ClaimBar
         claim={q.data.claim}
         access={access}
