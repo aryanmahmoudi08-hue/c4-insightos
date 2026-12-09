@@ -83,17 +83,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       {
         property: "og:image",
-        content:
-          "https://ascendos-app.vercel.app/brand/og-image.png",
+        content: "https://ascendos-app.vercel.app/brand/og-image.png",
       },
       {
         name: "twitter:image",
-        content:
-          "https://ascendos-app.vercel.app/brand/og-image.png",
+        content: "https://ascendos-app.vercel.app/brand/og-image.png",
       },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
-      { property: "og:image:alt", content: "AscendOS — every lead, call, payment and post, tracked in one place." },
+      {
+        property: "og:image:alt",
+        content: "AscendOS — every lead, call, payment and post, tracked in one place.",
+      },
       { name: "twitter:card", content: "summary_large_image" },
       { property: "og:type", content: "website" },
     ],
@@ -105,7 +106,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap",
       },
     ],
   }),

@@ -1,48 +1,52 @@
 import { useMoney } from "@/hooks/use-money";
 import { FollowCursorTooltip } from "@/components/chart-tooltip";
-import { type MoneyPoint } from "@/components/money-instrument";
+import { dayKeyLabel, type RunningMoneyPoint } from "@/lib/money-running-totals";
 
-/** Cash Collected mega-hero (Part B1/B4) — the dashboard's one hero moment. Mega
- * number (serif, spectrum-hot per B4's "converted/cash" position) count-up's on
- * date-range change; the daily-cash series renders as a dim ambient background
- * area chart, not a readable standalone chart (the full readable version stays
- * in the Charts row below, untouched — nothing here replaces it). */
+/** Tooltip for the cash hero's running-total chart: the totals up to the
+ * hovered day, what that day added, and the cash collected rate so far. */
 export function MoneyHeroTooltip({
   active,
   payload,
   label,
 }: {
   active?: boolean;
-  payload?: Array<{ payload: MoneyPoint }>;
+  payload?: Array<{ payload: RunningMoneyPoint }>;
   label?: string;
 }) {
   const money = useMoney();
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
-  const rate = point.revenue > 0 ? (point.cash / point.revenue) * 100 : null;
-  const date = new Date(`${point.d}T00:00:00`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const rate = point.revenueToDate > 0 ? (point.cashToDate / point.revenueToDate) * 100 : null;
+  const date = dayKeyLabel(point.d);
   return (
     <FollowCursorTooltip active={active}>
-      <div className="rounded-lg border border-border bg-popover/95 px-3 py-2 text-xs shadow-xl">
-        <div className="mb-1.5 text-2xs font-medium text-muted-foreground">{date || label}</div>
-        <div className="space-y-0.5 font-sans tabular-nums">
-          <div className="flex items-center justify-between gap-5">
-            <span className="text-spectrum-hot">Cash Collected</span>
-            <span className="text-spectrum-hot">{money(point.cash)}</span>
-          </div>
-          <div className="flex items-center justify-between gap-5">
-            <span className="text-foreground">Revenue Generated</span>
-            <span className="text-foreground">{money(point.revenue)}</span>
-          </div>
-          <div className="mt-1 border-t border-border/60 pt-1 text-muted-foreground">
-            Cash collected rate:{" "}
-            <span className="text-foreground">{rate === null ? "—" : `${rate.toFixed(1)}%`}</span>
-          </div>
+      <div className="min-w-[13rem] rounded-lg border border-border bg-popover/95 px-3 py-2.5 text-xs shadow-xl backdrop-blur">
+        <div className="mb-2 text-2xs font-medium text-muted-foreground">{date || label}</div>
+        <div className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-4 gap-y-1 tabular-nums">
+          <span className="text-3xs text-muted-foreground">To date</span>
+          <span className="text-right text-3xs text-muted-foreground">Total</span>
+          <span className="text-right text-3xs text-muted-foreground">That day</span>
+
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm bg-[color:var(--cash-series)]" />
+            Cash collected
+          </span>
+          <span className="text-right font-semibold">{money(point.cashToDate)}</span>
+          <span className="text-right text-muted-foreground">+{money(point.cash)}</span>
+
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm bg-[color:var(--revenue-series)]" />
+            Revenue generated
+          </span>
+          <span className="text-right font-semibold">{money(point.revenueToDate)}</span>
+          <span className="text-right text-muted-foreground">+{money(point.revenue)}</span>
+        </div>
+        <div className="mt-2 border-t border-border/60 pt-1.5 text-muted-foreground">
+          Cash collected rate so far:{" "}
+          <span className="font-medium text-foreground">
+            {rate === null ? "—" : `${rate.toFixed(1)}%`}
+          </span>
         </div>
       </div>
     </FollowCursorTooltip>

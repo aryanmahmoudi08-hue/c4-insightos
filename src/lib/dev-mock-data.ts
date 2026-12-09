@@ -63,6 +63,7 @@ function mockSeries(
   targetCash: number,
   targetLeads: number,
   targetViews: number,
+  targetRevenue: number,
 ) {
   const days = Math.max(
     1,
@@ -76,7 +77,9 @@ function mockSeries(
   };
   return Array.from({ length: days }, (_, i) => {
     const d = new Date(fromTime + i * 86400e3).toISOString().slice(5, 10);
-    const trend = (i + 1) / days;
+    // Rising through the period but averaging 1, so the days add up to
+    // about the period total.
+    const trend = 0.5 + (i + 0.5) / days;
     const wobble = 0.6 + rand() * 0.8;
     const calls = Math.round((targetLeads / days) * 0.5 * wobble);
     const showed = Math.round(calls * 0.75);
@@ -91,7 +94,9 @@ function mockSeries(
       showed,
       offers,
       closed,
-      contractValue: Math.round(closed * 1_200_000 * wobble),
+      // Tracks the period's revenue total, so the daily bars add up to
+      // roughly the headline figure rather than an unrelated number.
+      contractValue: Math.round((targetRevenue / days) * (0.4 + rand() * 1.2)),
     };
   });
 }
@@ -312,7 +317,7 @@ export function mockDashboardStats(from: string, to: string) {
       leadRows: [] as typeof MOCK_LEAD_ROWS,
       callRows: [] as typeof MOCK_CALL_ROWS,
     },
-    series: mockSeries(from, to, curr.cash, curr.newLeads, curr.views),
+    series: mockSeries(from, to, curr.cash, curr.newLeads, curr.views, curr.contractValue),
     closers: MOCK_CLOSERS,
     setters: MOCK_SETTERS,
     funnel: MOCK_FUNNEL,

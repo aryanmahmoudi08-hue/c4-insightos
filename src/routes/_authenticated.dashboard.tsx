@@ -127,7 +127,7 @@ function Dashboard() {
             undefined. `!!stats` is the actual "do we have real data" check. */}
         {!!stats && (
           <>
-            <BentoGrid rowHeight="10.5rem" cols={3}>
+            <BentoGrid rowHeight="11.75rem" cols={3}>
               <BentoCell span="hero">
                 <CashHero
                   curr={c?.cash}

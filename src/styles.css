@@ -56,13 +56,11 @@
   --color-canvas: var(--background);
   --color-surface: var(--card);
   --color-raised: var(--popover);
-  /* Geist is the UI face (replacing Inter in the 2026-10 visual revamp):
-     a grotesk drawn for dense product UI, with genuinely tabular lining
-     figures — which matters more here than anywhere, since most of this
-     app is columns of numbers. Inter is kept one step down the stack so a
-     blocked/failed Google Fonts fetch degrades to the previous face
-     rather than to a system default with different metrics. */
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Mona Sans (GitHub's typeface, 2026-12) is the UI face: a sturdy
+     industrial grotesk with real tabular figures, chosen over IBM Plex /
+     Inter / Geist because those read as the default of every generated
+     dashboard. IBM Plex Mono stays for IDs, URLs and code only. */
+  --font-sans: "Mona Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-serif: var(--font-sans);
 
@@ -98,9 +96,10 @@
 /* ==========================================================================
    AscendOS — "Ledger" system (2026-12 rebrand).
 
-   A data tool, not a showpiece. The chrome is neutral (near-black on dark,
-   near-white on light, a faint cool bias so the greys read as chosen) and
-   colour is spent only where it carries meaning:
+   A data tool, not a showpiece. The chrome sits on the brand hue (262, the
+   butterfly's #0955E6): navy-to-black on dark, blue-tinted white on light,
+   with one soft brand glow at the top of the canvas (.app-canvas). Colour
+   inside the page is spent only where it carries meaning:
 
    - ONE accent (calm blue): selected nav, focus, links, primary chart line.
    - The funnel scale — --spectrum-cold / -mid / -hot — is a single blue
@@ -111,9 +110,9 @@
      deltas, badges and thresholds only.
    - Categorical charts (pies, stacked bars) use --chart-1..5.
 
-   No gradients, glows, glass blur, background meshes or grain. Cards are
-   flat with a hairline border; elevation is reserved for things that float
-   (menus, dialogs). The previous rules (gradient KPI cards, gradient primary
+   The canvas gradient is the only gradient in the chrome. Cards are flat
+   with a hairline border; elevation is reserved for things that float
+   (menus, dialogs). No grain, meshes or decorative glows on cards. The previous rules (gradient KPI cards, gradient primary
    button, hero glass slabs, "cash stays pink") are retired — their class
    names remain as neutral no-ops so existing markup keeps rendering.
    ========================================================================== */
@@ -122,23 +121,23 @@
 .dark {
   --radius: 0.625rem;
 
-  --background: oklch(0.155 0.004 260);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.19 0.004 260);
-  --card-foreground: oklch(0.96 0 0);
-  --popover: oklch(0.215 0.005 260);
-  --popover-foreground: oklch(0.96 0 0);
+  --background: oklch(0.14 0.03 262);
+  --foreground: oklch(0.965 0.005 262);
+  --card: oklch(0.18 0.034 262);
+  --card-foreground: oklch(0.965 0.005 262);
+  --popover: oklch(0.205 0.04 262);
+  --popover-foreground: oklch(0.965 0.005 262);
 
   --primary: oklch(0.96 0 0);
   --primary-foreground: oklch(0.17 0 0);
   --primary-glow: oklch(1 0 0);
 
-  --secondary: oklch(0.225 0.004 260);
+  --secondary: oklch(0.225 0.042 262);
   --secondary-foreground: oklch(0.96 0 0);
-  --muted: oklch(0.225 0.004 260);
-  --muted-foreground: oklch(0.69 0.008 260);
+  --muted: oklch(0.225 0.042 262);
+  --muted-foreground: oklch(0.72 0.03 262);
 
-  --accent: oklch(0.68 0.14 252);
+  --accent: oklch(0.68 0.16 260);
   --accent-foreground: oklch(0.15 0 0);
 
   --destructive: oklch(0.63 0.19 25);
@@ -157,10 +156,13 @@
   --spectrum-mid-vivid: var(--spectrum-mid);
   --spectrum-hot-vivid: var(--spectrum-hot);
   --series-contrast: oklch(0.85 0.02 260);
+  /* Cash hero chart: cash in the brand blue, revenue a pale blue-white. */
+  --cash-series: oklch(0.64 0.2 262);
+  --revenue-series: oklch(0.86 0.045 262);
 
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(0.23 0.004 260);
-  --ring: oklch(0.68 0.14 252 / 55%);
+  --border: oklch(0.82 0.06 262 / 11%);
+  --input: oklch(0.21 0.04 262);
+  --ring: oklch(0.68 0.16 260 / 55%);
 
   --chart-1: oklch(0.68 0.14 252);
   --chart-2: oklch(0.73 0.1 190);
@@ -171,20 +173,20 @@
   --chart-7: oklch(0.74 0.14 50);
   --chart-8: oklch(0.82 0.01 260);
 
-  --sidebar: oklch(0.135 0.004 260);
-  --sidebar-foreground: oklch(0.82 0.005 260);
+  --sidebar: oklch(0.12 0.03 262);
+  --sidebar-foreground: oklch(0.84 0.02 262);
   --sidebar-primary: oklch(0.96 0 0);
   --sidebar-primary-foreground: oklch(0.17 0 0);
-  --sidebar-accent: oklch(0.225 0.005 260);
+  --sidebar-accent: oklch(0.23 0.06 262);
   --sidebar-accent-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(1 0 0 / 7%);
-  --sidebar-ring: oklch(0.68 0.14 252 / 55%);
+  --sidebar-border: oklch(0.82 0.06 262 / 9%);
+  --sidebar-ring: oklch(0.68 0.16 260 / 55%);
 
   --gradient-gold: linear-gradient(0deg, oklch(0.96 0 0), oklch(0.96 0 0));
   --gradient-noir: linear-gradient(0deg, var(--card), var(--card));
   --shadow-elegant: none;
   --shadow-gold: 0 0 0 1px var(--border);
-  --hairline: oklch(1 0 0 / 10%);
+  --hairline: oklch(0.82 0.06 262 / 12%);
 
   /* Retired gradient KPI cards: mixing 0% leaves the plain card. */
   --kpi-mix-subtle: 0%;
@@ -194,21 +196,33 @@
 
   --shadow-xs: none;
   --shadow-sm: none;
-  --shadow-md: 0 4px 16px -6px oklch(0 0 0 / 50%);
-  --shadow-lg: 0 16px 40px -12px oklch(0 0 0 / 60%);
+  --shadow-md: 0 4px 16px -6px oklch(0.05 0.03 262 / 55%);
+  --shadow-lg: 0 16px 40px -12px oklch(0.05 0.03 262 / 65%);
   --shadow-glow: none;
 
   /* "Glass" chrome is now simply opaque. */
   --glass-bg: var(--card);
   --glass-bg-strong: var(--card);
-  --glass-bg-header: var(--background);
+  --glass-bg-header: oklch(0.15 0.035 262 / 72%);
   --glass-border: var(--border);
   --glass-highlight: transparent;
+
+  /* The page canvas: navy at the top fading to near-black, with one soft
+     brand-blue glow up top. Painted once, fixed to the viewport. */
+  --canvas-image:
+    radial-gradient(75% 60% at 78% -8%, oklch(0.47 0.2 262 / 42%), transparent 70%),
+    radial-gradient(60% 50% at 8% -12%, oklch(0.42 0.17 262 / 24%), transparent 70%),
+    linear-gradient(
+      180deg,
+      oklch(0.165 0.045 262) 0%,
+      oklch(0.13 0.03 262) 50%,
+      oklch(0.1 0.016 262) 100%
+    );
 }
 
 .light {
-  --background: oklch(0.975 0.002 260);
-  --foreground: oklch(0.2 0.005 260);
+  --background: oklch(0.96 0.018 262);
+  --foreground: oklch(0.2 0.02 262);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0.005 260);
   --popover: oklch(1 0 0);
@@ -218,12 +232,12 @@
   --primary-foreground: oklch(0.99 0 0);
   --primary-glow: oklch(0.34 0 0);
 
-  --secondary: oklch(0.955 0.003 260);
-  --secondary-foreground: oklch(0.2 0.005 260);
-  --muted: oklch(0.955 0.003 260);
-  --muted-foreground: oklch(0.5 0.012 260);
+  --secondary: oklch(0.95 0.012 262);
+  --secondary-foreground: oklch(0.2 0.02 262);
+  --muted: oklch(0.95 0.012 262);
+  --muted-foreground: oklch(0.49 0.03 262);
 
-  --accent: oklch(0.53 0.17 256);
+  --accent: oklch(0.51 0.21 262);
   --accent-foreground: oklch(0.99 0 0);
 
   --destructive: oklch(0.53 0.2 25);
@@ -242,10 +256,12 @@
   --spectrum-mid-vivid: oklch(0.65 0.13 248);
   --spectrum-hot-vivid: oklch(0.54 0.18 256);
   --series-contrast: oklch(0.35 0.03 260);
+  --cash-series: oklch(0.51 0.23 262);
+  --revenue-series: oklch(0.72 0.07 262);
 
-  --border: oklch(0.2 0.01 260 / 10%);
+  --border: oklch(0.3 0.06 262 / 11%);
   --input: oklch(1 0 0);
-  --ring: oklch(0.53 0.17 256 / 40%);
+  --ring: oklch(0.51 0.21 262 / 40%);
 
   --chart-1: oklch(0.55 0.17 256);
   --chart-2: oklch(0.62 0.1 190);
@@ -256,14 +272,14 @@
   --chart-7: oklch(0.66 0.15 50);
   --chart-8: oklch(0.45 0.01 260);
 
-  --sidebar: oklch(0.99 0.001 260);
-  --sidebar-foreground: oklch(0.32 0.008 260);
+  --sidebar: oklch(0.975 0.016 262);
+  --sidebar-foreground: oklch(0.32 0.03 262);
   --sidebar-primary: oklch(0.2 0.005 260);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.945 0.004 260);
-  --sidebar-accent-foreground: oklch(0.18 0.005 260);
-  --sidebar-border: oklch(0.2 0.01 260 / 9%);
-  --sidebar-ring: oklch(0.53 0.17 256 / 40%);
+  --sidebar-accent: oklch(0.935 0.025 262);
+  --sidebar-accent-foreground: oklch(0.18 0.03 262);
+  --sidebar-border: oklch(0.3 0.06 262 / 10%);
+  --sidebar-ring: oklch(0.51 0.21 262 / 40%);
 
   --gradient-gold: linear-gradient(0deg, oklch(0.2 0 0), oklch(0.2 0 0));
   --gradient-noir: linear-gradient(0deg, var(--card), var(--card));
@@ -284,9 +300,19 @@
 
   --glass-bg: var(--card);
   --glass-bg-strong: var(--card);
-  --glass-bg-header: var(--background);
+  --glass-bg-header: oklch(0.955 0.025 262 / 72%);
   --glass-border: var(--border);
   --glass-highlight: transparent;
+
+  --canvas-image:
+    radial-gradient(75% 60% at 78% -8%, oklch(0.6 0.21 262 / 30%), transparent 70%),
+    radial-gradient(60% 50% at 8% -12%, oklch(0.68 0.16 262 / 20%), transparent 70%),
+    linear-gradient(
+      180deg,
+      oklch(0.935 0.035 262) 0%,
+      oklch(0.958 0.02 262) 45%,
+      oklch(0.972 0.01 262) 100%
+    );
 }
 
 .dark {
@@ -464,6 +490,17 @@
   .glass-header {
     background: var(--glass-bg-header);
     border-color: var(--glass-border);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+  }
+
+  /* The app shell's canvas (see --canvas-image). Fixed so the glow stays at
+     the top of the window while long pages scroll under it. */
+  .app-canvas {
+    background-color: var(--background);
+    background-image: var(--canvas-image);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
   }
   .glass-highlight {
     box-shadow: inset 0 1px 0 var(--glass-highlight);
@@ -800,7 +837,6 @@
     font-size: 12px;
   }
 }
-
 
 /* ---------------------------------------------------------------- *
  * Butterfly loader (brand-loader.tsx). Assemble, then a slow wing beat

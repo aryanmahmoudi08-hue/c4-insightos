@@ -92,7 +92,7 @@ function AuthedShell() {
   // so it would be a dead control for every other role.
   const showCallbackFab = hasRole("inbound_dialer") && !!orgId;
   return (
-    <div className="min-h-screen bg-background">
+    <div className="app-canvas min-h-screen">
       <AppSidebar />
       <CommandPalette />
       <main
