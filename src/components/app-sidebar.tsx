@@ -95,6 +95,8 @@ import { DISPLAY_CURRENCIES } from "@/lib/currency";
 import { openCommandPalette } from "@/components/command-palette";
 import { PageHero } from "@/components/page-hero";
 import { pageIdentityFor } from "@/lib/page-identity";
+import { getContentDashSetupFn } from "@/lib/content-dash.functions";
+import { CHANNEL_BY_ID, CHANNEL_IDS } from "@/lib/content-dash/channels";
 
 type NavItem = {
   to: string;
@@ -165,40 +167,29 @@ const PAYMENTS_NAV: NavItem[] = [{ to: "/payments", label: "Payments", icon: Dol
 // Messaging (Email & SMS) intentionally deferred — its nav entry was
 // removed from here (used to point at /outreach). The route/component are
 // preserved, not deleted; see src/deferred-features/outreach-route.tsx.deferred.
-// Content Signals retired as a standalone page — its Root Cause Chain,
-// recommended-mix driver drill-down, weekly diagnosis, drivers log, AI
-// Bottleneck Read and Setter Signals all now live inside Content Command
-// Center (see content-signals-panel.tsx). Route/component were deleted, not
-// hidden — grep the deleted _authenticated.content-signals.tsx in git
-// history if this ever needs revisiting.
-// Traffic and Attribution are no longer their own Analytics-category nav
-// entries (their standalone pages still exist — Content Command Center
-// embeds the exact same components — just unlinked from the sidebar/command
-// palette as separate destinations) — every deep-link below lands on
-// "/content" and scrolls to that embedded section's existing anchor id.
-const CONTENT_NAV: NavItem[] = [
+// Content Command Center's sub-links jump to parts of its one page
+// (?section=, scrolled to by ContentBoard): the Main Content Hub at the top,
+// cash & leads, then one per channel. The channel links are filled in per
+// workspace in AppSidebar (contentChannelNav), so a channel the workspace
+// doesn't use has no link either.
+const CONTENT_NAV_TOP: NavItem[] = [
   { to: "/content", label: "Content Command Center", icon: Video },
   {
     to: "/content",
-    label: "Traffic",
-    icon: TrendingUp,
-    search: { section: "traffic-overview" },
+    label: "Main Content Hub",
+    icon: Video,
+    search: { section: "content-overview" },
     sub: true,
   },
   {
     to: "/content",
-    label: "Attribution",
-    icon: GitBranch,
-    search: { section: "attribution-overview" },
+    label: "Cash & Leads",
+    icon: DollarSign,
+    search: { section: "content-cash" },
     sub: true,
   },
-  {
-    to: "/content",
-    label: "Content Signals",
-    icon: Radar,
-    search: { section: "content-signals" },
-    sub: true,
-  },
+];
+const CONTENT_NAV_BOTTOM: NavItem[] = [
   { to: "/content-calendar", label: "Content Calendar", icon: CalendarDays },
 ];
 
@@ -208,11 +199,11 @@ const CONTENT_NAV: NavItem[] = [
 // utility footer instead.
 const CLIENT_DNA_NAV: NavItem[] = [{ to: "/copy", label: "Client DNA", icon: Sparkles }];
 
-// Attribution and Traffic moved out of here — Content Command Center embeds
-// the exact same page components now, so they're reachable as section
-// deep-links under Content Command Center in the sidebar instead of as their
-// own Analytics-category destinations (see CONTENT_NAV above).
+// Traffic and Attribution are their own pages again: the Content Command
+// Center no longer embeds them.
 const ANALYTICS_NAV: NavItem[] = [
+  { to: "/traffic", label: "Traffic", icon: TrendingUp },
+  { to: "/attribution", label: "Attribution", icon: GitBranch },
   { to: "/vsl", label: "VSL Analytics", icon: Video },
   { to: "/webinar-analytics", label: "Webinar Analytics", icon: CalendarDays },
   { to: "/weekly-report", label: "Weekly Report", icon: FileText },
@@ -317,6 +308,29 @@ export function AppSidebar() {
         .map((w) => w[0].toUpperCase() + w.slice(1))
         .join(" "))
     : "Member";
+  // The channels this workspace uses, for the Content Command Center
+  // sub-links (same query and cache as the page itself). Until it loads, or
+  // in dev bypass, every channel is listed.
+  const getContentSetup = useServerFn(getContentDashSetupFn);
+  const { data: contentSetup } = useQuery({
+    queryKey: ["content-dash-setup", org?.org_id ?? null],
+    enabled: !!org?.org_id && !devBypass,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => getContentSetup(),
+  });
+  const contentNav: NavItem[] = [
+    ...CONTENT_NAV_TOP,
+    ...(contentSetup?.shownChannels ?? CHANNEL_IDS).map((id) => ({
+      to: "/content",
+      label: CHANNEL_BY_ID[id].name,
+      icon: Video,
+      search: { section: `channel-${id}` },
+      sub: true,
+    })),
+    ...CONTENT_NAV_BOTTOM,
+  ];
+
   // Real per-resource view permission (Access Control's own role_permissions/
   // member_permissions tables — see useResourcePermissions) rather than the
   // old blanket "manager vs. everyone else" split. Items with no
@@ -343,7 +357,7 @@ export function AppSidebar() {
     { key: "team", label: "Team", icon: UserPlus, items: filterByRole(TEAM_NAV) },
     { key: "mentees", label: "Mentees", icon: BadgeCheck, items: filterByRole(MENTEES_NAV) },
     { key: "payments", label: "Payments", icon: DollarSign, items: filterByRole(PAYMENTS_NAV) },
-    { key: "content", label: "Content", icon: Video, items: filterByRole(CONTENT_NAV) },
+    { key: "content", label: "Content", icon: Video, items: filterByRole(contentNav) },
     { key: "analytics", label: "Analytics", icon: TrendingUp, items: filterByRole(ANALYTICS_NAV) },
   ].filter((c) => c.items.length > 0);
 

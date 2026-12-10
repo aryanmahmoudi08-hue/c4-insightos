@@ -93,7 +93,7 @@ export function HomeGrowth({ orgId }: { orgId: string }) {
               <FocusRow
                 tone="warning"
                 label={`${highReachNoLeads.length} piece${highReachNoLeads.length === 1 ? "" : "s"} with 1,000+ views and no attributed leads today`}
-                to="/content"
+                to="/content-calendar"
               />
             )}
           </HomeSection>

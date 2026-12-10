@@ -20,8 +20,8 @@ source or says "Not tracked".
 | Team | Team Members, Team Calendars, Hiring |
 | Mentees | Onboarding, Results, Client DNA |
 | Payments | Verified payment ledger, rep credit, submissions, refunds and disputes |
-| Content | Content Command Center, Content Signals, Content Calendar, Traffic, Attribution |
-| Analytics | VSL Analytics, Webinar Analytics, Weekly Report |
+| Content | Content Command Center (main hub, cash & leads, a section per channel), Content Calendar |
+| Analytics | Traffic, Attribution, VSL Analytics, Webinar Analytics, Weekly Report |
 | System | Integrations, Event Bus, Settings, Access Control, Pages & cards |
 
 Every page is customizable: hide or reorder cards, add your own charts and

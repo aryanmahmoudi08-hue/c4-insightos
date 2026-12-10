@@ -11,7 +11,7 @@
  *   the browser, swapping social AND sales together so a made-up figure never
  *   sits next to a real one. Nothing is read from the database then.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
@@ -63,7 +63,8 @@ function renderSection(report: PlatformReport, cash: CashReport | undefined) {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : e ? String(e) : null);
 
-export function ContentBoard() {
+/** `section`: the id to scroll to once it's on the page (sidebar / command-palette deep links). */
+export function ContentBoard({ section }: { section?: string } = {}) {
   const qc = useQueryClient();
   const { range } = useDateRange();
   const { devBypass } = useAuth();
@@ -156,6 +157,24 @@ export function ContentBoard() {
     refreshClickedAt.current = Date.now();
     setRefreshTick((t) => t + 1);
   };
+
+  // Deep link: wait until every section has its data (sections above the
+  // target grow as they fill in), then scroll to it once per link. A long
+  // jump goes straight there; a short one glides.
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!section || loading || scrolledTo.current === section) return;
+    const el = document.getElementById(section);
+    if (!el) return;
+    scrolledTo.current = section;
+    requestAnimationFrame(() => {
+      const far = Math.abs(el.getBoundingClientRect().top) > window.innerHeight * 3;
+      el.scrollIntoView({ behavior: far ? "auto" : "smooth", block: "start" });
+    });
+  });
+  useEffect(() => {
+    if (!section) scrolledTo.current = null;
+  }, [section]);
 
   if (!devBypass && setup.isError)
     return (

@@ -148,10 +148,10 @@ export const RESOURCES: ResourceDef[] = [
   },
   {
     key: "content",
-    label: "Content Intelligence",
+    label: "Content Command Center",
     group: "Marketing",
-    view: "Pipeline board and content table with per-post metrics and retention analysis.",
-    edit: "Move pieces through Draft → Ready to Post, schedule them, and run AI content coaching.",
+    view: "Each social and ad channel's reach and growth, and the leads and cash each one brought in.",
+    edit: "Refresh channel numbers. Connecting Windsor.ai and picking channels is for owners and admins.",
   },
   {
     key: "sequences",
@@ -258,10 +258,9 @@ export const RESOURCES: ResourceDef[] = [
  * then blocks (or vice versa). A path with no entry here (e.g. /settings,
  * /permissions, /login) is intentionally NOT resource-gated — either a
  * personal-account page every signed-in user needs regardless of role, or
- * already hard-gated its own way. `/content` deliberately maps to
- * "content" even for its Traffic/Attribution/Content-Signals section
- * anchors below, since those are the same page/component — see the
- * override list. */
+ * already hard-gated its own way. `/content`'s ?section= anchors (main
+ * hub, cash & leads, each channel) are the same page, so they share
+ * "content". */
 export const PATH_TO_RESOURCE: Record<string, string> = {
   "/home": "home",
   "/dashboard": "dashboard",

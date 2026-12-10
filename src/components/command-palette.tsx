@@ -57,23 +57,8 @@ const ROUTES: {
   { to: "/hiring", label: "Hiring", group: "Go to", icon: UserPlus },
   { to: "/content-calendar", label: "Content Calendar", group: "Go to", icon: CalendarDays },
   { to: "/content", label: "Content Command Center", group: "Go to", icon: Video },
-  // Attribution/Traffic are no longer standalone pages in the nav — Content
-  // Command Center embeds the same components, so these jump there and
-  // scroll to that section (same idiom the sidebar's Content sub-items use).
-  {
-    to: "/content",
-    label: "Attribution",
-    group: "Go to",
-    icon: GitBranch,
-    search: { section: "attribution-overview" },
-  },
-  {
-    to: "/content",
-    label: "Traffic",
-    group: "Go to",
-    icon: TrendingUp,
-    search: { section: "traffic-overview" },
-  },
+  { to: "/attribution", label: "Attribution", group: "Go to", icon: GitBranch },
+  { to: "/traffic", label: "Traffic", group: "Go to", icon: TrendingUp },
   { to: "/payments", label: "Payments", group: "Go to", icon: DollarSign },
   { to: "/onboarding", label: "Mentee Onboarding", group: "Go to", icon: Brain },
   { to: "/fulfillment", label: "Mentee Results", group: "Go to", icon: BadgeCheck },
@@ -191,97 +176,98 @@ const METRICS: { label: string; page: string; to: string; search?: Record<string
   {
     label: "Total Leads",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Booked Calls",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Shows",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Revenue Generated",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Cash Collected",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Attributed Cash",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Unattributed Cash",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Organic Cash",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Paid Cash",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   {
     label: "Referral Cash",
     page: "Attribution",
-    to: "/content",
-    search: { section: "attribution-overview" },
+    to: "/attribution",
   },
   // Traffic
   {
     label: "Leads Tracked",
     page: "Traffic",
-    to: "/content",
-    search: { section: "traffic-overview" },
+    to: "/traffic",
   },
   {
     label: "Qualified Leads",
     page: "Traffic",
-    to: "/content",
-    search: { section: "traffic-overview" },
+    to: "/traffic",
   },
   {
     label: "Bookings → Shows → Closes",
     page: "Traffic",
-    to: "/content",
-    search: { section: "traffic-overview" },
+    to: "/traffic",
   },
   {
     label: "Cash Collected",
     page: "Traffic",
-    to: "/content",
-    search: { section: "traffic-overview" },
+    to: "/traffic",
   },
   // Content Command Center
-  { label: "Total Views", page: "Content Command Center", to: "/content" },
-  { label: "Total Reach", page: "Content Command Center", to: "/content" },
-  { label: "Engagement Rate", page: "Content Command Center", to: "/content" },
-  { label: "Avg Views / Post", page: "Content Command Center", to: "/content" },
-  { label: "Followers Gained", page: "Content Command Center", to: "/content" },
-  { label: "Cash Attributed", page: "Content Command Center", to: "/content" },
-  { label: "Reels Posted", page: "Content Command Center", to: "/content" },
-  { label: "Untagged Pieces", page: "Content Command Center", to: "/content" },
+  { label: "Total Audience", page: "Content Command Center", to: "/content" },
+  { label: "Organic Views & Impressions", page: "Content Command Center", to: "/content" },
+  { label: "New Followers", page: "Content Command Center", to: "/content" },
+  { label: "Engagements", page: "Content Command Center", to: "/content" },
+  { label: "Posts Published", page: "Content Command Center", to: "/content" },
+  {
+    label: "Cash by Channel",
+    page: "Content Command Center",
+    to: "/content",
+    search: { section: "content-cash" },
+  },
+  {
+    label: "Leads by Channel",
+    page: "Content Command Center",
+    to: "/content",
+    search: { section: "content-cash" },
+  },
+  {
+    label: "Meta Ads Spend",
+    page: "Content Command Center",
+    to: "/content",
+    search: { section: "channel-meta" },
+  },
   // Payments
   { label: "Total Collected", page: "Payments", to: "/payments" },
   { label: "Total Contracted", page: "Payments", to: "/payments" },
@@ -492,7 +478,7 @@ export function CommandPalette() {
             id: `content-${p.id}`,
             label: p.title || "(untitled)",
             sub: "Content",
-            to: "/content",
+            to: "/content-calendar",
             search: {},
           });
         setResults(out);
@@ -510,7 +496,7 @@ export function CommandPalette() {
 
   const go = (to: string, search?: Record<string, string>) => {
     setOpen(false);
-    // Section deep-links (Attribution/Traffic → /content?section=...) land on
+    // Section deep-links (/content?section=...) land on
     // and scroll to a spot on the same page — skip the router's default
     // scroll-to-top reset so the page's own smooth scrollIntoView starts
     // from wherever the user actually is, not from (0,0).

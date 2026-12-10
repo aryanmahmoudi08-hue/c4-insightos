@@ -187,8 +187,10 @@ files or calling `supabaseAdmin` from a route component.
   sources, FX-converted). Dates follow the top-bar range, compared with the same number of days
   before (none for All time). Which channels show is `settings.content_channels.enabled`
   (null = all until picked; set on Create workspace too); an unpicked channel isn't drawn. Mock
-  data runs the same loaders on `content-dash/sample` in the browser. The Traffic, Attribution
-  and Content Signals sections below keep their anchors for deep links. The Main Hub's Total
+  data runs the same loaders on `content-dash/sample` in the browser. That board is the whole
+  page: the sidebar links Main Content Hub, Cash & Leads and each picked channel as `?section=`
+  anchors; Traffic and Attribution are their own pages (Analytics) and the content library is
+  the Content Calendar. Old `?section=traffic-*/attribution-*` links redirect. The Main Hub's Total
   Views uses these numbers when Windsor is connected, else `content_metrics`.
 - **Mentee onboarding questions** live in `src/lib/onboarding-questions.ts`. A workspace with no
   `onboarding_form` row uses the built-in intake; a Typeform or Google Form connected through
