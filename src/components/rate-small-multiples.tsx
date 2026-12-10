@@ -1,4 +1,5 @@
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis } from "recharts";
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from "recharts";
+import { ChartTooltip } from "@/components/chart-tooltip";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { KpiCard } from "@/components/kpi-card";
 import { SPECTRUM_VAR, type SpectrumPosition } from "@/lib/spectrum";
@@ -74,12 +75,21 @@ export function RateSmallMultiples({ charts }: { charts: RateChartSpec[] }) {
                   tick={{ fontSize: 8 }}
                 />
                 <YAxis domain={[0, 100]} hide />
+                <Tooltip
+                  cursor={{ stroke: "var(--border)" }}
+                  content={
+                    <ChartTooltip
+                      formatter={(v: number) => [`${Number(v).toFixed(1)}%`, c.label]}
+                    />
+                  }
+                />
                 <Line
                   type="monotone"
                   dataKey="pct"
                   stroke={color}
                   strokeWidth={1.5}
                   dot={false}
+                  activeDot={{ r: 3 }}
                   isAnimationActive={false}
                 />
               </LineChart>

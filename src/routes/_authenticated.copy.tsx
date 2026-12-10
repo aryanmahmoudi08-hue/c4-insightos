@@ -20,7 +20,15 @@ import { ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
 import { mockClientDNA } from "@/lib/dev-mock-data";
 import { GaugeChart } from "@/components/gauge-chart";
-import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, Radar } from "recharts";
+import {
+  ResponsiveContainer,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  Radar,
+  Tooltip,
+} from "recharts";
+import { ChartTooltip } from "@/components/chart-tooltip";
 import { parseCurrencyToCents } from "@/lib/lead-classification";
 
 export const Route = createFileRoute("/_authenticated/copy")({
@@ -1069,6 +1077,11 @@ function ClientsTab() {
               <PolarGrid stroke="var(--border)" />
               <PolarAngleAxis dataKey="channel" fontSize={10} stroke="var(--muted-foreground)" />
               <Radar dataKey="pct" stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.3} />
+              <Tooltip
+                content={
+                  <ChartTooltip formatter={(v: number) => [`${v}% of the biggest`, "Reach"]} />
+                }
+              />
             </RadarChart>
           </ResponsiveContainer>
         </div>

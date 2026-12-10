@@ -1,3 +1,4 @@
+import { SplitBar } from "@/components/content-dash/ui/HoverTip";
 import { Link } from "@tanstack/react-router";
 import { useContext } from "react";
 import { ChannelMeta, channelBySource } from "@/lib/content-dash/channels";
@@ -86,18 +87,18 @@ function TotalCard({
             : "No earlier period"}
       </p>
       {total > 0 && (
-        <div
-          className="mt-3 flex h-1.5 w-full gap-[2px] overflow-hidden rounded-full"
-          aria-label={`${label} by channel`}
-        >
-          {segments.map((s) => (
-            <div
-              key={s.meta.id}
-              className="h-full first:rounded-l-full last:rounded-r-full"
-              style={{ width: `${(s.v / total) * 100}%`, backgroundColor: s.meta.color }}
-              title={`${s.meta.name}: ${formatValue(s.v, format)} (${formatPercent(s.v / total, 0)})`}
-            />
-          ))}
+        <div className="mt-3">
+          <SplitBar
+            label={`${label} by channel`}
+            heightClass="h-1.5"
+            parts={segments.map((s) => ({
+              key: s.meta.id,
+              label: s.meta.name,
+              color: s.meta.color,
+              value: formatValue(s.v, format),
+              share: s.v,
+            }))}
+          />
         </div>
       )}
     </div>

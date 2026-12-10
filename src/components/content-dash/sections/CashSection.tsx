@@ -1,3 +1,4 @@
+import { SplitBar } from "@/components/content-dash/ui/HoverTip";
 import {
   CashMetrics,
   CashReport,
@@ -113,19 +114,17 @@ function CashSplit({ report }: { report: CashReport }) {
     return <p className="text-sm text-muted-foreground">No cash collected in this period.</p>;
   return (
     <div>
-      <div
-        className="flex h-3 w-full gap-[2px] overflow-hidden rounded-full"
-        aria-label="Cash by channel"
-      >
-        {parts.map((p) => (
-          <div
-            key={p.key}
-            className="h-full first:rounded-l-full last:rounded-r-full"
-            style={{ width: `${(p.cents / total) * 100}%`, backgroundColor: p.color }}
-            title={`${p.label}: ${formatMoney(dollars(p.cents))} (${formatPercent(p.cents / total, 0)})`}
-          />
-        ))}
-      </div>
+      <SplitBar
+        label="Cash by channel"
+        heightClass="h-3"
+        parts={parts.map((p) => ({
+          key: p.key,
+          label: p.label,
+          color: p.color,
+          value: formatMoney(dollars(p.cents)),
+          share: p.cents,
+        }))}
+      />
       <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
         {parts.map((p) => (
           <li key={p.key} className="flex items-center gap-1.5 text-xs text-muted-foreground">

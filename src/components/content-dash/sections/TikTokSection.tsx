@@ -1,3 +1,4 @@
+import { HoverTip, TipRow } from "@/components/content-dash/ui/HoverTip";
 import { TikTokReport, TikTokVideo } from "@/lib/content-dash/types";
 import { CHANNEL_BY_ID } from "@/lib/content-dash/channels";
 import { weightedAverage } from "@/lib/content-dash/metrics";
@@ -280,18 +281,29 @@ export default function TikTokSection({ report }: { report: TikTokReport }) {
             <p className="text-sm text-muted-foreground">Not reported for this account.</p>
           ) : (
             <div>
-              <div className="flex h-28 items-end gap-[2px]">
+              <div className="group/bar flex h-28 items-end gap-[2px]">
                 {report.activeHours.map((h) => (
-                  <div
+                  <HoverTip
                     key={h.hour}
-                    className="flex-1 rounded-t-[3px]"
-                    style={{
-                      height: `${Math.max(h.level * 100, 3)}%`,
-                      backgroundColor: COLOR,
-                      opacity: 0.35 + h.level * 0.65,
-                    }}
-                    title={`${hourLabel(h.hour)}: ${formatPercent(h.level, 0)} of peak`}
-                  />
+                    content={
+                      <TipRow
+                        color={COLOR}
+                        label={hourLabel(h.hour)}
+                        value={`${formatPercent(h.level, 0)} of peak`}
+                      />
+                    }
+                  >
+                    <div className="group/seg flex h-full flex-1 cursor-default items-end">
+                      <div
+                        className="w-full rounded-t-[3px] transition-[filter] group-hover/seg:brightness-125"
+                        style={{
+                          height: `${Math.max(h.level * 100, 3)}%`,
+                          backgroundColor: COLOR,
+                          opacity: 0.35 + h.level * 0.65,
+                        }}
+                      />
+                    </div>
+                  </HoverTip>
                 ))}
               </div>
               <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
