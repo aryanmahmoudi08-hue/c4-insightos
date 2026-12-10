@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { ChannelPicker } from "@/components/content-dash/channel-picker";
+import { CHANNEL_IDS } from "@/lib/content-dash/channels";
+import type { PlatformId } from "@/lib/content-dash/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -82,6 +85,7 @@ export function ClientWorkspacesPanel() {
   };
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [channels, setChannels] = useState<PlatformId[]>([...CHANNEL_IDS]);
   const [reinvite, setReinvite] = useState<ClientWorkspaceRow | null>(null);
   const [deleting, setDeleting] = useState<ClientWorkspaceRow | null>(null);
 
@@ -100,7 +104,7 @@ export function ClientWorkspacesPanel() {
         : create({
             data: reinvite
               ? { orgId: reinvite.orgId, adminEmail: email }
-              : { name, adminEmail: email },
+              : { name, adminEmail: email, channels },
           }),
     onSuccess: (r) => {
       toast.success(
@@ -110,6 +114,7 @@ export function ClientWorkspacesPanel() {
       );
       setName("");
       setEmail("");
+      setChannels([...CHANNEL_IDS]);
       setReinvite(null);
       refresh();
     },
@@ -212,6 +217,16 @@ export function ClientWorkspacesPanel() {
           <Plus className="h-4 w-4" />
           {reinvite ? "Invite owner" : "Create workspace"}
         </Button>
+        {!reinvite && (
+          <div className="space-y-1.5 sm:col-span-3">
+            <Label>Social &amp; ad channels this client uses</Label>
+            <ChannelPicker value={channels} onChange={setChannels} disabled={add.isPending} />
+            <p className="text-2xs text-muted-foreground">
+              Only these show on their Content Command Center. They can change it later on
+              Integrations.
+            </p>
+          </div>
+        )}
       </form>
 
       {rows.length === 0 ? (

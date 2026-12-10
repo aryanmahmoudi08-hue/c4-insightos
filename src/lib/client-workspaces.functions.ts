@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { CHANNEL_IDS } from "./content-dash/channels";
 
 export const listClientWorkspacesFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -16,6 +17,7 @@ export const createClientWorkspaceFn = createServerFn({ method: "POST" })
       name: z.string().trim().max(80).optional(),
       adminEmail: z.string().trim().min(3).max(320),
       orgId: z.string().uuid().optional(),
+      channels: z.array(z.enum(CHANNEL_IDS)).max(10).optional(),
     }),
   )
   .handler(async ({ data, context }) => {

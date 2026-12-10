@@ -82,8 +82,15 @@ import { GlassTableShell } from "@/components/glass-table";
 import { EmptyState } from "@/components/empty-state";
 import { CHIP_TONE_CLASSES } from "@/components/ui/badge";
 import { SPECTRUM_VAR, SPECTRUM_CHIP_CLASS, type SpectrumPosition } from "@/lib/spectrum";
+import { ContentBoard } from "@/components/content-dash/content-board";
 import {
-  ContentCommandCenter,
+  ContentSignalsSection,
+  type SignalsDemand,
+  type SignalsWeekly,
+} from "@/components/content-signals-panel";
+import { TrafficPageContent } from "@/routes/_authenticated.traffic";
+import { AttributionPageContent } from "@/routes/_authenticated.attribution";
+import {
   type ContentDemandSummary,
   type ContentWeeklySummary,
   type ContentTrafficSummary,
@@ -339,297 +346,6 @@ function ContentIntel() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const { data: businessBridge } = useQuery({
-    queryKey: ["content-business-bridge", orgId, range.from, range.to, devBypass, demoMode],
-    enabled: devBypass || !!orgId,
-    queryFn: async () => {
-      if (demoMode) {
-        // Same deterministic fixture Attribution's own demo mode resolves
-        // through (buildDemoAttributionDataset) — reusing its leads/calls/
-        // touches/content/traffic rows through the exact same
-        // computeChannelRevenue()/buildAttributionPathsForModel() real
-        // logic below, never a second aggregation engine. Demo leads carry
-        // no separate `clients` record in this fixture universe, so
-        // clientContractedCents honestly stays $0 rather than being
-        // invented from an unrelated dataset.
-        const demo = buildDemoAttributionDataset();
-        const demoSources = demo.trafficRows.map((t) => ({
-          id: t.id,
-          name: t.category.charAt(0).toUpperCase() + t.category.slice(1),
-          category: t.category,
-        }));
-        const closedCallIdsByLead = new Set(
-          demo.callRows.filter((c) => c.closed).map((c) => c.lead_id),
-        );
-        const demoLeadsForRevenue = demo.leadRows.map((l) => ({
-          id: l.id,
-          traffic_source_id: l.traffic_source_id,
-          status: closedCallIdsByLead.has(l.id) ? "closed" : "lead",
-        }));
-        const channels = computeChannelRevenue(demoSources, demoLeadsForRevenue, demo.callRows, []);
-        const modelInput = {
-          leads: demo.leadRows.map((l) => ({
-            id: l.id,
-            created_at: l.created_at,
-            source_content_id: l.source_content_id,
-          })),
-          calls: demo.callRows
-            .filter((c) => c.closed)
-            .map((c) => ({
-              id: c.id,
-              lead_id: c.lead_id,
-              created_at: c.created_at,
-              closed: true,
-              source_content_id: c.source_content_id,
-            })),
-          touches: demo.touchRows,
-          sampleSize: demo.callRows.filter((c) => c.closed).length,
-        };
-        const canonicalPathsByModel = Object.fromEntries(
-          ATTRIBUTION_MODELS.map((model) => [
-            model,
-            buildAttributionPathsForModel(model, modelInput),
-          ]),
-        ) as Record<AttributionModel, CanonicalLifecycleAttributionPath[]>;
-        const callCashById: Record<string, number> = {};
-        for (const c of demo.callRows) {
-          if (c.closed && c.cash_collected_cents > 0) callCashById[c.id] = c.cash_collected_cents;
-        }
-        const totalLeads = demo.leadRows.length;
-        const totalContracted = channels.reduce((sum, row) => sum + row.contractedCents, 0);
-        const closedDemoCalls = demo.callRows.filter((c) => c.closed);
-        return {
-          traffic: {
-            leads: totalLeads,
-            clients: channels.reduce((sum, row) => sum + row.clients, 0),
-            contractedCents: totalContracted,
-            collectedCents: channels.reduce((sum, row) => sum + row.collectedCents, 0),
-            clientContractedCents: 0,
-            revenuePerLeadCents: totalLeads ? Math.round(totalContracted / totalLeads) : 0,
-            noSource: demo.leadRows.filter((lead) => !lead.traffic_source_id).length,
-            channels: channels.slice(0, 5),
-          },
-          attribution: {
-            touches: demo.touchRows.length,
-            leads: totalLeads,
-            attributed: demo.leadRows.filter((lead) => lead.first_touch_content_id).length,
-            closes: closedDemoCalls.length,
-            contractValueCents: closedDemoCalls.reduce((s, c) => s + c.contract_value_cents, 0),
-            cashCollectedCents: closedDemoCalls.reduce((s, c) => s + c.cash_collected_cents, 0),
-          },
-          canonicalPaths: canonicalPathsByModel.first_touch,
-          canonicalPathsByModel,
-          callCashById,
-        } as ContentBusinessBridge;
-      }
-      if (devBypass) {
-        // Mock preview only (never reachable outside dev-bypass) — reshapes
-        // mockTrafficBreakdown()'s already-mock numbers into the corrected
-        // field split (contracted/collected/client-LTV kept separate) rather
-        // than inventing new fabricated figures on top of the existing mock
-        // generator.
-        const mockChannels = mockTrafficBreakdown();
-        const channels = mockChannels.map((r) => ({
-          id: r.id,
-          name: r.name,
-          category: r.category,
-          leads: r.leads,
-          clients: r.clients,
-          closeRate: r.closeRate,
-          contractedCents: Math.round(r.revenue * 100 - r.ltv * 100),
-          collectedCents: Math.round(r.revenue * 100 - r.ltv * 100),
-          clientContractedCents: Math.round(r.ltv * 100),
-          revenuePerLeadCents: r.revenuePerLead * 100,
-        }));
-        const totalLeads = channels.reduce((sum, row) => sum + row.leads, 0);
-        const totalContracted = channels.reduce((sum, row) => sum + row.contractedCents, 0);
-        return {
-          traffic: {
-            leads: totalLeads,
-            clients: channels.reduce((sum, row) => sum + row.clients, 0),
-            contractedCents: totalContracted,
-            collectedCents: channels.reduce((sum, row) => sum + row.collectedCents, 0),
-            clientContractedCents: channels.reduce(
-              (sum, row) => sum + row.clientContractedCents,
-              0,
-            ),
-            revenuePerLeadCents: totalLeads ? Math.round(totalContracted / totalLeads) : 0,
-            noSource: 0,
-            channels: channels.slice(0, 5),
-          },
-          attribution: {
-            touches: 0,
-            leads: totalLeads,
-            attributed: 0,
-            closes: channels.reduce((sum, row) => sum + row.clients, 0),
-            contractValueCents: totalContracted,
-            cashCollectedCents: channels.reduce((sum, row) => sum + row.collectedCents, 0),
-          },
-          canonicalPaths: [],
-          callCashById: {},
-        } as ContentBusinessBridge;
-      }
-      const fromISO = `${range.from}T00:00:00`;
-      const toISO = `${range.to}T23:59:59`;
-      const [sources, leads, calls, clients, touches, closed] = await Promise.all([
-        supabase
-          .from("traffic_sources")
-          .select("id, name, category, is_active")
-          .eq("org_id", orgId!),
-        supabase
-          .from("leads")
-          .select(
-            "id, traffic_source_id, status, created_at, first_touch_content_id, source_content_id",
-          )
-          .eq("org_id", orgId!)
-          .gte("created_at", fromISO)
-          .lte("created_at", toISO),
-        supabase
-          .from("calls")
-          .select(
-            "lead_id, closed, contract_value_cents, cash_collected_cents, created_at, original_currency",
-          )
-          .eq("org_id", orgId!)
-          .gte("created_at", fromISO)
-          .lte("created_at", toISO),
-        supabase.from("clients").select("lead_id, contract_value_cents").eq("org_id", orgId!),
-        // content_id + touched_at (not just a count) — feeds first_touch/
-        // last_touch/assisted_touch attribution models, which need the real
-        // per-lead touch sequence, not just a total.
-        supabase
-          .from("lead_content_touches")
-          .select("id, lead_id, content_id, touched_at")
-          .eq("org_id", orgId!)
-          .gte("touched_at", fromISO)
-          .lte("touched_at", toISO),
-        supabase
-          .from("calls")
-          .select(
-            "id, created_at, contract_value_cents, cash_collected_cents, lead_id, source_content_id, original_currency",
-          )
-          .eq("org_id", orgId!)
-          .eq("closed", true)
-          .gte("created_at", fromISO)
-          .lte("created_at", toISO),
-      ]);
-      const sourceRows = sources.data ?? [];
-      const leadRows = leads.data ?? [];
-      const clientRows = clients.data ?? [];
-      // Remediation (currency-mixing audit): both calls queries above carry
-      // a real original_currency never converted before this fix — normalize
-      // to USD cents once, here, so every downstream consumer (channel
-      // revenue, attribution paths, callCashById, the raw contract/cash
-      // reduces below) reads an already-correct value. Same proven
-      // sumNormalizedCents infrastructure as closer.tsx.
-      const trafficFxRates = await fetchFxRates(
-        fxFn,
-        {
-          rows: calls.data ?? [],
-          getCurrency: (c: NonNullable<typeof calls.data>[number]) => c.original_currency,
-          getDate: (c: NonNullable<typeof calls.data>[number]) => c.created_at?.slice(0, 10),
-        },
-        {
-          rows: closed.data ?? [],
-          getCurrency: (c: NonNullable<typeof closed.data>[number]) => c.original_currency,
-          getDate: (c: NonNullable<typeof closed.data>[number]) => c.created_at?.slice(0, 10),
-        },
-      );
-      let trafficFxIncomplete = false;
-      const normalizeCall = <
-        T extends {
-          cash_collected_cents: number | null;
-          contract_value_cents: number | null;
-          created_at: string | null;
-          original_currency?: string | null;
-        },
-      >(
-        c: T,
-      ): T => {
-        const day = c.created_at?.slice(0, 10);
-        const cash = usdCentsForRow(
-          c.cash_collected_cents,
-          c.original_currency,
-          day,
-          trafficFxRates,
-        );
-        const contract = usdCentsForRow(
-          c.contract_value_cents,
-          c.original_currency,
-          day,
-          trafficFxRates,
-        );
-        if (cash.excluded || contract.excluded) trafficFxIncomplete = true;
-        return { ...c, cash_collected_cents: cash.usd, contract_value_cents: contract.usd };
-      };
-      const callRows = (calls.data ?? []).map(normalizeCall);
-      const closedRowsNormalized = (closed.data ?? []).map(normalizeCall);
-      // Priority 1 correction: contractedCents/collectedCents (verified,
-      // closed-call basis) and clientContractedCents (a separate LTV
-      // concept) are computed independently — never summed into one
-      // ambiguous "revenue" figure. See traffic-channel-revenue.ts and its
-      // tests for the exact double-count scenario this fixes.
-      const channels = computeChannelRevenue(sourceRows, leadRows, callRows, clientRows);
-      const modelInput = {
-        leads: leadRows.map((l) => ({
-          id: l.id,
-          created_at: l.created_at,
-          source_content_id: l.source_content_id,
-        })),
-        calls: closedRowsNormalized.map((c) => ({
-          id: c.id,
-          lead_id: c.lead_id,
-          created_at: c.created_at,
-          closed: true,
-          source_content_id: c.source_content_id,
-        })),
-        touches: touches.data ?? [],
-        sampleSize: closedRowsNormalized.length,
-      };
-      const canonicalPathsByModel = Object.fromEntries(
-        ATTRIBUTION_MODELS.map((model) => [
-          model,
-          buildAttributionPathsForModel(model, modelInput),
-        ]),
-      ) as Record<AttributionModel, CanonicalLifecycleAttributionPath[]>;
-      const callCashById: Record<string, number> = {};
-      for (const c of closedRowsNormalized) {
-        if (c.id && c.cash_collected_cents != null) callCashById[c.id] = c.cash_collected_cents;
-      }
-      const totalLeads = leadRows.length;
-      const totalContracted = channels.reduce((sum, row) => sum + row.contractedCents, 0);
-      return {
-        traffic: {
-          leads: totalLeads,
-          clients: channels.reduce((sum, row) => sum + row.clients, 0),
-          contractedCents: totalContracted,
-          collectedCents: channels.reduce((sum, row) => sum + row.collectedCents, 0),
-          clientContractedCents: channels.reduce((sum, row) => sum + row.clientContractedCents, 0),
-          revenuePerLeadCents: totalLeads ? Math.round(totalContracted / totalLeads) : 0,
-          noSource: leadRows.filter((lead) => !lead.traffic_source_id).length,
-          channels: channels.slice(0, 5),
-          fxIncomplete: trafficFxIncomplete,
-        },
-        attribution: {
-          touches: touches.data?.length ?? 0,
-          leads: leadRows.length,
-          attributed: leadRows.filter((lead) => lead.first_touch_content_id).length,
-          closes: closedRowsNormalized.length,
-          contractValueCents: closedRowsNormalized.reduce(
-            (sum, row) => sum + (row.contract_value_cents ?? 0),
-            0,
-          ),
-          cashCollectedCents: closedRowsNormalized.reduce(
-            (sum, row) => sum + (row.cash_collected_cents ?? 0),
-            0,
-          ),
-        },
-        canonicalPaths: canonicalPathsByModel.first_touch,
-        canonicalPathsByModel,
-        callCashById,
-      } as ContentBusinessBridge;
-    },
-    retry: false,
-  });
   const money = useMoney();
   // Closes and cash per post, all time: leads that came through the post's
   // tracked link, then those leads' closed calls (content-outcomes.ts).
@@ -726,50 +442,6 @@ function ContentIntel() {
       }),
     [loggedPieces, outcomesByPiece],
   );
-
-  // Stories aggregate — real story_slides + slide_metrics tables (see
-  // SlidesPanel below for the per-piece management UI). The discovery found
-  // the Stories availability card hardcoded to "Not connected" even though
-  // this data genuinely exists; this query is what makes that card honest.
-  const { data: storiesSummary } = useQuery({
-    queryKey: ["content-stories-summary", orgId, devBypass],
-    enabled: devBypass || !!orgId,
-    queryFn: async (): Promise<ContentStoriesSummary> => {
-      if (devBypass) return mockStoriesSummary();
-      const { data, error } = await supabase
-        .from("story_slides")
-        .select(
-          "id, content_id, slide_metrics(views, exits, taps_forward, taps_back, replies, link_clicks)",
-        )
-        .eq("org_id", orgId!);
-      if (error) throw error;
-      const slides = data ?? [];
-      const totals = slides.reduce(
-        (sum, slide) => {
-          const m = (slide.slide_metrics ?? [])[0];
-          sum.views += m?.views ?? 0;
-          sum.exits += m?.exits ?? 0;
-          sum.tapsForward += m?.taps_forward ?? 0;
-          sum.tapsBack += m?.taps_back ?? 0;
-          sum.replies += m?.replies ?? 0;
-          sum.linkClicks += m?.link_clicks ?? 0;
-          return sum;
-        },
-        { views: 0, exits: 0, tapsForward: 0, tapsBack: 0, replies: 0, linkClicks: 0 },
-      );
-      return {
-        sequencesTracked: new Set(slides.map((s) => s.content_id)).size,
-        totalSlides: slides.length,
-        totalViews: totals.views,
-        totalExits: totals.exits,
-        avgExitRatePct: totals.views > 0 ? (totals.exits / totals.views) * 100 : null,
-        totalTapsForward: totals.tapsForward,
-        totalTapsBack: totals.tapsBack,
-        totalReplies: totals.replies,
-        totalLinkClicks: totals.linkClicks,
-      };
-    },
-  });
 
   const save = useMutation({
     mutationFn: async (form: FormData) => {
@@ -1145,21 +817,20 @@ function ContentIntel() {
       </div>
       <div className="p-6 space-y-4">
         <DemoModeBanner demoMode={demoMode} />
-        <ContentCommandCenter
-          pieces={rangedPieces}
-          demand={commandDemand as ContentDemandSummary | undefined}
-          weekly={commandWeekly as ContentWeeklySummary | undefined}
-          canonicalPaths={businessBridge?.canonicalPaths}
-          canonicalPathsByModel={businessBridge?.canonicalPathsByModel}
-          traffic={businessBridge?.traffic}
-          attributionSummary={businessBridge?.attribution}
-          callCashById={businessBridge?.callCashById}
-          outcomesByPiece={outcomesByPiece}
-          stories={storiesSummary}
+        {/* Every channel's numbers (Windsor.ai) and the leads and cash each
+            brought in. Replaced the old manual-metrics command center; the
+            Traffic, Attribution and Content Signals sections below keep their
+            anchors so sidebar and command-palette deep links still land. */}
+        <ContentBoard />
+        <TrafficPageContent embedded />
+        <AttributionPageContent embedded />
+        <ContentSignalsSection
+          demand={commandDemand as SignalsDemand | undefined}
+          weekly={commandWeekly as SignalsWeekly | undefined}
           bottleneckRead={bottleneckRead}
-          onAnalyzeBottlenecks={() => analyzeBottlenecks.mutate()}
-          analyzingBottlenecks={analyzeBottlenecks.isPending}
-          signalsRange={range}
+          onAnalyze={() => analyzeBottlenecks.mutate()}
+          analyzing={analyzeBottlenecks.isPending}
+          rangeLabel={`${range.from} → ${range.to}`}
           reelTarget={reelTarget}
           onReelTargetChange={setReelTarget}
         />

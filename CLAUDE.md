@@ -179,6 +179,17 @@ files or calling `supabaseAdmin` from a route component.
   unsubscribe, first-text and sending-hour rules as a rep) and show in the lead's thread marked
   with the automation's name. Inbox message templates (`message_templates`) share the `{fields}`.
   See `docs/automations.md`.
+- **Content Command Center** (`/content`): the top of the page is `ContentBoard`
+  (`src/components/content-dash/`), every social/ad channel (Instagram, TikTok, YouTube, LinkedIn
+  organic; Meta Ads paid) through ONE Windsor.ai key per workspace (Integrations → Content
+  channels; key in `connector_oauth_tokens`, connector `windsor`), plus leads/calls/cash per
+  channel from the workspace's own rows (`content-dash/sales-board.ts`, same counting as Top
+  sources, FX-converted). Dates follow the top-bar range, compared with the same number of days
+  before (none for All time). Which channels show is `settings.content_channels.enabled`
+  (null = all until picked; set on Create workspace too); an unpicked channel isn't drawn. Mock
+  data runs the same loaders on `content-dash/sample` in the browser. The Traffic, Attribution
+  and Content Signals sections below keep their anchors for deep links. The Main Hub's Total
+  Views uses these numbers when Windsor is connected, else `content_metrics`.
 - **Mentee onboarding questions** live in `src/lib/onboarding-questions.ts`. A workspace with no
   `onboarding_form` row uses the built-in intake; a Typeform or Google Form connected through
   `/api/public/onboarding-form?token=` (private link in `organizations.settings`) fills the

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CommsSetupPanel } from "@/components/comms-setup-panel";
 import { EmailSetupPanel } from "@/components/email-setup-panel";
 import { KitSetupPanel } from "@/components/kit-setup-panel";
+import { ContentChannelsPanel } from "@/components/content-dash/content-channels-panel";
 import { useEffect, useState, type CSSProperties } from "react";
 import {
   CalendarDays,
@@ -387,6 +388,17 @@ function IntegrationsPage() {
             </div>
           </section>
         ))}
+
+        {orgId && (
+          <section id="content-channels" className="scroll-mt-24 space-y-3">
+            <SlimHeader
+              icon={<PlugZap />}
+              title="Content channels"
+              subtitle="Instagram, TikTok, YouTube, LinkedIn and Meta Ads numbers on the Content Command Center, through one Windsor.ai key"
+            />
+            <ContentChannelsPanel orgId={orgId} />
+          </section>
+        )}
 
         {orgId && (
           <section className="space-y-3">

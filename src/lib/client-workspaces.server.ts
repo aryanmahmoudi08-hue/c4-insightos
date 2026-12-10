@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { CHANNEL_IDS } from "./content-dash/channels";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   inviteState,
@@ -104,7 +105,7 @@ export async function listClientWorkspaces(
  * instead of creating another.
  */
 export async function createClientWorkspace(
-  input: { name?: string; adminEmail: string; orgId?: string },
+  input: { name?: string; adminEmail: string; orgId?: string; channels?: string[] },
   userId: string,
   db: Db = admin,
 ): Promise<{ orgId: string; inviteId: string; existingUser: boolean }> {
@@ -165,9 +166,16 @@ export async function createClientWorkspace(
     const name = (input.name ?? "").trim();
     if (!name) throw new Error("Give the workspace a name.");
     if (name.length > 80) throw new Error("Keep the name under 80 characters.");
+    // The social / ad channels the client uses (Content Command Center); left
+    // unset when none were given, so the workspace picks them itself later.
+    const channels = input.channels ? CHANNEL_IDS.filter((c) => input.channels!.includes(c)) : null;
     const { data: org, error } = await db
       .from("organizations")
-      .insert({ name, slug: workspaceSlug(name, randomBytes(3).toString("hex")) })
+      .insert({
+        name,
+        slug: workspaceSlug(name, randomBytes(3).toString("hex")),
+        ...(channels ? { settings: { content_channels: { enabled: channels } } } : {}),
+      })
       .select("id")
       .single();
     if (error) throw new Error(error.message);

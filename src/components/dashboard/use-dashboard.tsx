@@ -37,6 +37,7 @@ import { formatRangeLabel } from "@/lib/trend";
 import { computeDisqualified } from "@/lib/disqualification";
 import { sumNormalizedCents, usdCentsForRow as usdCentsFor } from "@/lib/currency";
 import { getHistoricalFxRatesFn } from "@/lib/fx.functions";
+import { getOrganicViewsFn } from "@/lib/content-dash.functions";
 import { fetchFxRates } from "@/hooks/use-fx-rates";
 import { type SpectrumPosition } from "@/lib/spectrum";
 import type { DateRange } from "@/components/date-range-picker";
@@ -75,6 +76,18 @@ export function useDashboard() {
   // this page that needs to normalize calls/setter_activity cash fields
   // before summing (docs/ascendos-currency-mixing-audit.md).
   const fxFn = useServerFn(getHistoricalFxRatesFn);
+  // Total Views from the Content Command Center's channels (Windsor.ai) when
+  // the workspace has connected it; the card falls back to logged
+  // content_metrics otherwise. Off in mock data / dev bypass so a real figure
+  // never sits beside fixture numbers.
+  const organicViewsFn = useServerFn(getOrganicViewsFn);
+  const { data: contentViews } = useQuery({
+    queryKey: ["hub-organic-views", orgId, range.from, range.to],
+    enabled: !!orgId && !devBypass && !demoMode,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => organicViewsFn({ data: { from: range.from, to: range.to } }),
+  });
   const [socialPlatform, setSocialPlatform] = useState<SocialPlatform | "all">("all");
   const [acquisitionSource, setAcquisitionSource] = useState<
     AcquisitionSource | "all" | "__webinar__"
@@ -1638,6 +1651,7 @@ export function useDashboard() {
   return {
     org,
     orgId,
+    contentViews,
     devBypass,
     demoMode,
     range,

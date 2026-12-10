@@ -72,6 +72,11 @@ function Dashboard() {
     disqualifiedPanel,
     attributionPanel,
   } = dash;
+  // Total Views from the connected social channels (Content Command Center),
+  // when Windsor.ai is connected and at least one channel reported.
+  const liveViews =
+    dash.contentViews?.connected && dash.contentViews.counted.length > 0 ? dash.contentViews : null;
+  const liveViewsByDay = new Map((liveViews?.daily ?? []).map((d) => [d.date.slice(5), d.views]));
 
   return (
     <>
@@ -220,18 +225,33 @@ function Dashboard() {
                 empty: !c?.newLeads,
                 emptyHint: "No new leads logged in this range.",
               },
-              {
-                key: "totalViews",
-                label: "Total Views",
-                value: fmt(c?.views ?? 0),
-                spectrum: "cold",
-                spark: stats.series.map((point) => point.views),
-                sparkLabels: stats.series.map((point) => point.d),
-                deltaPct: pctDelta(c?.views ?? 0, p?.views ?? 0),
-                priorValue: fmt(p?.views ?? 0),
-                empty: !c?.views,
-                emptyHint: "Log content metrics to see views here.",
-              },
+              liveViews
+                ? {
+                    key: "totalViews",
+                    label: "Total Views",
+                    value: fmt(liveViews.current ?? 0),
+                    spectrum: "cold",
+                    spark: stats.series.map((point) => liveViewsByDay.get(point.d) ?? 0),
+                    sparkLabels: stats.series.map((point) => point.d),
+                    deltaPct: liveViews.hasPrevious
+                      ? pctDelta(liveViews.current ?? 0, liveViews.previous ?? 0)
+                      : undefined,
+                    priorValue: liveViews.hasPrevious ? fmt(liveViews.previous ?? 0) : undefined,
+                    empty: !liveViews.current,
+                    emptyHint: "No organic views reported for this range yet.",
+                  }
+                : {
+                    key: "totalViews",
+                    label: "Total Views",
+                    value: fmt(c?.views ?? 0),
+                    spectrum: "cold",
+                    spark: stats.series.map((point) => point.views),
+                    sparkLabels: stats.series.map((point) => point.d),
+                    deltaPct: pctDelta(c?.views ?? 0, p?.views ?? 0),
+                    priorValue: fmt(p?.views ?? 0),
+                    empty: !c?.views,
+                    emptyHint: "Log content metrics to see views here.",
+                  },
             ]}
           />
         )}
