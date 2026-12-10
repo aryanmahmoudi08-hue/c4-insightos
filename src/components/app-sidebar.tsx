@@ -81,7 +81,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import ascendOsStackedWhite from "@/assets/ascend-mark.svg";
 import ascendOsStackedBlack from "@/assets/ascend-mark.svg";
 import ascendOsInlineWhite from "@/assets/ascendos-logo-light-text.svg";
@@ -97,6 +97,7 @@ import { PageHero } from "@/components/page-hero";
 import { pageIdentityFor } from "@/lib/page-identity";
 import { getContentDashSetupFn } from "@/lib/content-dash.functions";
 import { CHANNEL_BY_ID, CHANNEL_IDS } from "@/lib/content-dash/channels";
+import ChannelLogo from "@/components/content-dash/ui/ChannelLogo";
 
 type NavItem = {
   to: string;
@@ -109,6 +110,9 @@ type NavItem = {
    * Content Signals), which all point at "/content" with a different
    * `search.section` rather than being real separate routes. */
   sub?: boolean;
+  /** A brand mark drawn left of a sub-item's label (the channel links under
+   * Content Command Center), in place of the icon sub-items don't get. */
+  logo?: ReactNode;
 };
 
 // Primary rail categories (the category selector) — each maps to a
@@ -327,6 +331,7 @@ export function AppSidebar() {
       icon: Video,
       search: { section: `channel-${id}` },
       sub: true,
+      logo: <ChannelLogo id={id} size={14} />,
     })),
     ...CONTENT_NAV_BOTTOM,
   ];
@@ -475,7 +480,7 @@ export function AppSidebar() {
         className={cn(
           "flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors",
           opts.nested && expanded && "pl-8",
-          it.sub && expanded && "pl-11 text-xs",
+          it.sub && expanded && (it.logo ? "pl-5 text-xs" : "pl-11 text-xs"),
           !expanded && "justify-center px-0",
           active
             ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
@@ -485,6 +490,7 @@ export function AppSidebar() {
         {!(opts.nested && expanded) && !it.sub && (
           <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent" : "opacity-80")} />
         )}
+        {it.sub && it.logo}
         {expanded && <span className="flex-1 truncate">{it.label}</span>}
       </Link>
     );
