@@ -175,35 +175,49 @@ export async function upsertApplicationLead(
 
 /**
  * Keep the CRM board in step: a partial lead sits in Applications → Partial
- * Submit; on completion it leaves that stage. Never pulls a lead out of a
- * stage someone moved it to by hand. Best-effort.
+ * Submit; once the form is finished it moves to Applications → New Lead for
+ * someone to qualify. (It used to have its stage cleared, which took every
+ * completed application off the board.) Only moves a lead that has no stage
+ * or is in the stage this code put it in, so a lead someone moved by hand
+ * stays put. Best-effort.
  */
 export async function syncPartialStage(db: Db, orgId: string, leadId: string, partial: boolean) {
   try {
-    // By its permanent key, so renaming the stage doesn't break this.
-    const { data: stage } = await db
+    // By permanent key, so renaming the stages doesn't break this.
+    const { data: stages } = await db
       .from("crm_pipeline_stages")
-      .select("id")
+      .select("id, system_key")
       .eq("org_id", orgId)
-      .eq("system_key", "partial_submit")
-      .eq("is_archived", false)
-      .limit(1)
-      .maybeSingle();
-    if (!stage) return;
+      .in("system_key", ["partial_submit", "new_lead"])
+      .eq("is_archived", false);
+    const partialStage = stages?.find(
+      (s: { system_key: string }) => s.system_key === "partial_submit",
+    );
+    const newLeadStage = stages?.find((s: { system_key: string }) => s.system_key === "new_lead");
     if (partial) {
+      if (!partialStage) return;
       await db
         .from("leads")
-        .update({ crm_stage_id: stage.id })
+        .update({ crm_stage_id: partialStage.id })
         .eq("org_id", orgId)
         .eq("id", leadId)
         .is("crm_stage_id", null);
-    } else {
+      return;
+    }
+    if (!newLeadStage) return;
+    await db
+      .from("leads")
+      .update({ crm_stage_id: newLeadStage.id })
+      .eq("org_id", orgId)
+      .eq("id", leadId)
+      .is("crm_stage_id", null);
+    if (partialStage) {
       await db
         .from("leads")
-        .update({ crm_stage_id: null })
+        .update({ crm_stage_id: newLeadStage.id })
         .eq("org_id", orgId)
         .eq("id", leadId)
-        .eq("crm_stage_id", stage.id);
+        .eq("crm_stage_id", partialStage.id);
     }
   } catch (err) {
     console.error("syncPartialStage:", err);
