@@ -3072,3 +3072,66 @@ export function mockRepRoster() {
     { id: "00000000-0000-4000-8000-00000000d202", name: "Alex Moreau", role: "inbound_dialer" },
   ];
 }
+
+/**
+ * Dev-bypass rows for the Main Hub's Best periods board: ~14 months of
+ * payments, leads, calls and EOD reports with a seasonal swing, so months,
+ * weeks and days all have something to rank. Deterministic (seeded), never
+ * shown outside dev bypass.
+ */
+export function mockPeriodRows(): import("./period-leaderboard").PeriodRows {
+  let seed = 7;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const rows: import("./period-leaderboard").PeriodRows = {
+    payments: [],
+    leads: [],
+    calls: [],
+    setter: [],
+  };
+  const today = new Date();
+  for (let back = 420; back >= 0; back--) {
+    const day = new Date(today.getTime() - back * 86400e3);
+    const iso = day.toISOString().slice(0, 10);
+    // Busier in Jan–Mar and Sep–Oct, quieter in summer and December.
+    const month = day.getUTCMonth();
+    const season = [1.4, 1.25, 1.15, 0.95, 0.85, 0.7, 0.65, 0.75, 1.1, 1.2, 0.95, 0.6][month];
+    const weekday = day.getUTCDay() === 0 || day.getUTCDay() === 6 ? 0.45 : 1;
+    const level = season * weekday * (0.6 + rand() * 0.8);
+    const leads = Math.round(level * 9);
+    for (let i = 0; i < leads; i++)
+      rows.leads.push({ created_at: `${iso}T${10 + (i % 10)}:00:00Z` });
+    const calls = Math.round(level * 4);
+    for (let i = 0; i < calls; i++) {
+      const showed = rand() < 0.7;
+      const closed = showed && rand() < 0.3;
+      rows.calls.push({
+        created_at: `${iso}T${12 + (i % 8)}:00:00Z`,
+        showed,
+        closed,
+        cash_collected_cents: closed ? Math.round(150_000 + rand() * 350_000) : 0,
+        contract_value_cents: closed ? Math.round(500_000 + rand() * 700_000) : 0,
+        original_currency: "USD",
+      });
+    }
+    const pays = Math.round(level * 2.2);
+    for (let i = 0; i < pays; i++)
+      rows.payments.push({
+        amount_cents: Math.round(100_000 + rand() * 400_000),
+        collected_at: `${iso}T${14 + (i % 6)}:00:00Z`,
+      });
+    rows.setter.push({
+      activity_date: iso,
+      cash_collected_cents: 0,
+      calls_on_calendar: null,
+      sets: Math.round(level * 5),
+      live_calls: 0,
+      closes: 0,
+      dials: Math.round(level * 140),
+      original_currency: "USD",
+    });
+  }
+  return rows;
+}

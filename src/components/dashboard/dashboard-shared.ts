@@ -202,6 +202,8 @@ export async function fetchPeriod(
         .from("payments")
         .select("amount_cents, collected_at")
         .eq("org_id", orgId)
+        // Money actually received: failed and refunded payments are not cash.
+        .in("status", ["paid", "partial"])
         .gte("collected_at", fromISO)
         .lte("collected_at", toISO),
       // full_name/email/lead_email/closer_name/scheduled_for are only read by

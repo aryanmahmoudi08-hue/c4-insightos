@@ -8,6 +8,7 @@ import { KpiBand } from "@/components/kpi-band";
 import { KpiCard } from "@/components/kpi-card";
 import { HubOperatingMetrics } from "@/components/hub-operating-metrics";
 import { RepLeaderboard } from "@/components/rep-leaderboard";
+import { PeriodLeaderboard } from "@/components/dashboard/period-leaderboard";
 import { MetricDetailPanel } from "@/components/metric-detail-panel";
 import { FunnelInstrument } from "@/components/funnel-instrument";
 import { ATTRIBUTION_MODEL_LABELS, ATTRIBUTION_MODELS } from "@/lib/content-attribution";
@@ -377,6 +378,13 @@ function Dashboard() {
           targetProgress={targetProgress}
           fmtMoney={money}
         />
+
+        <div className="mt-8 mb-4 flex items-center gap-2.5 text-2xs font-bold uppercase tracking-[0.14em] text-foreground before:h-3.5 before:w-[3px] before:shrink-0 before:rounded-full before:bg-accent before:content-[''] after:h-px after:min-w-4 after:flex-1 after:bg-border after:content-['']">
+          Best periods
+        </div>
+        {/* All-time ranking of months / weeks / days by one metric. Ignores
+            the top-bar date range on purpose: it ranks the whole history. */}
+        <PeriodLeaderboard dash={dash} />
 
         <div className="mt-8 mb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 text-2xs font-bold uppercase tracking-[0.14em] text-foreground before:h-3.5 before:w-[3px] before:shrink-0 before:rounded-full before:bg-accent before:content-[''] after:h-px after:min-w-4 after:flex-1 after:bg-border after:content-['']">

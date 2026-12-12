@@ -608,6 +608,8 @@ export async function analyzeContentSystem(
       .from("payments")
       .select("amount_cents, collected_at")
       .eq("org_id", orgId)
+      // Money actually received: failed and refunded payments are not cash.
+      .in("status", ["paid", "partial"])
       .gte("collected_at", fromIso)
       .lte("collected_at", toIso)
       .limit(500),

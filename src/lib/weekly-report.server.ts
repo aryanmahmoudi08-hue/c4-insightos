@@ -104,6 +104,8 @@ export async function fetchCoreWindow(sb: Sb, orgId: string, from: string, to: s
       .from("payments")
       .select("amount_cents")
       .eq("org_id", orgId)
+      // Money actually received: failed and refunded payments are not cash.
+      .in("status", ["paid", "partial"])
       .gte("collected_at", fromISO)
       .lte("collected_at", toISO),
     sb

@@ -2,7 +2,10 @@ import { dealClassification, ticketTierFromDeal } from "@/lib/payments-ledger";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
-import { mockDashboardStats } from "@/lib/dev-mock-data";
+import { mockDashboardStats, mockPeriodRows } from "@/lib/dev-mock-data";
+import { useDisplayTimezone } from "@/hooks/use-display-timezone";
+import { periodBoardFn } from "@/lib/period-leaderboard.functions";
+import { buildPeriodBoard, type PeriodGrain, type PeriodMetricKey } from "@/lib/period-leaderboard";
 import { useDemoMode } from "@/hooks/use-demo-mode";
 import { buildDemoCoreDataset, buildDemoAttributionDataset } from "@/lib/demo-fixtures";
 import { useDateRange } from "@/hooks/use-date-range";
@@ -81,6 +84,53 @@ export function useDashboard() {
   // content_metrics otherwise. Off in mock data / dev bypass so a real figure
   // never sits beside fixture numbers.
   const organicViewsFn = useServerFn(getOrganicViewsFn);
+
+  // Best periods: every month/week/day of the workspace's history, ranked by
+  // a picked metric. One load covers every grain and metric, so switching
+  // them is instant. Days are the display timezone's days.
+  const { timezone } = useDisplayTimezone();
+  const [periodGrain, setPeriodGrain] = useState<PeriodGrain>("month");
+  const [periodMetric, setPeriodMetric] = useState<PeriodMetricKey>("cash");
+  const periodBoardServer = useServerFn(periodBoardFn);
+  const { data: periodBoard, isError: periodBoardError } = useQuery({
+    queryKey: ["hub-period-board", orgId, timezone, devBypass, demoMode],
+    enabled: !!orgId || devBypass,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      if (devBypass) return buildPeriodBoard(mockPeriodRows(), timezone, {});
+      if (demoMode) {
+        const demo = buildDemoCoreDataset();
+        return buildPeriodBoard(
+          {
+            payments: demo.payments.map((p) => ({
+              amount_cents: p.amount_cents,
+              collected_at: p.collected_at,
+            })),
+            leads: demo.leads.map((l) => ({ created_at: l.created_at })),
+            calls: demo.calls.map((c) => ({
+              created_at: c.created_at,
+              showed: c.showed,
+              closed: c.closed,
+              cash_collected_cents: c.cash_collected_cents,
+              contract_value_cents: c.contract_value_cents,
+            })),
+            setter: demo.setterActivity.map((a) => ({
+              activity_date: a.activity_date,
+              cash_collected_cents: a.cash_collected_cents,
+              calls_on_calendar: a.calls_on_calendar ?? null,
+              sets: a.sets,
+              live_calls: a.live_calls ?? null,
+              closes: a.closes,
+              dials: a.dials ?? null,
+            })),
+          },
+          timezone,
+          {},
+        );
+      }
+      return periodBoardServer({ data: { timeZone: timezone } });
+    },
+  });
   const { data: contentViews } = useQuery({
     queryKey: ["hub-organic-views", orgId, range.from, range.to],
     enabled: !!orgId && !devBypass && !demoMode,
@@ -368,6 +418,8 @@ export function useDashboard() {
                 .from("payments")
                 .select("amount_cents")
                 .eq("org_id", orgId!)
+                // Money actually received: failed and refunded payments are not cash.
+                .in("status", ["paid", "partial"])
                 .gte("collected_at", `${monthStart}T00:00:00`),
           demo
             ? asRes(
@@ -616,6 +668,8 @@ export function useDashboard() {
               .from("payments")
               .select("amount_cents, collected_at")
               .eq("org_id", orgId!)
+              // Money actually received: failed and refunded payments are not cash.
+              .in("status", ["paid", "partial"])
               .gte("collected_at", fromISO)
               .lte("collected_at", toISO),
             supabase
@@ -1649,6 +1703,13 @@ export function useDashboard() {
   }, [attribSelected, attribution, attributionModel, range, money]);
 
   return {
+    timezone,
+    periodGrain,
+    setPeriodGrain,
+    periodMetric,
+    setPeriodMetric,
+    periodBoard,
+    periodBoardError,
     org,
     orgId,
     contentViews,

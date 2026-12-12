@@ -47,6 +47,8 @@ export function LiveTicker() {
           .from("payments")
           .select("amount_cents")
           .eq("org_id", orgId!)
+          // Money actually received: failed and refunded payments are not cash.
+          .in("status", ["paid", "partial"])
           .gte("collected_at", `${today}T00:00:00`)
           .lte("collected_at", `${today}T23:59:59`),
         supabase
