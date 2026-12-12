@@ -70,13 +70,21 @@ const STEPS: { key: LoaderStage; label: string }[] = [
  * percentage, and if it's slow it says so and offers a reload instead of
  * spinning forever.
  */
-export function BrandLoader({ stage = "workspace" }: { stage?: LoaderStage }) {
-  const [elapsed, setElapsed] = useState(0);
+export function BrandLoader({
+  stage = "workspace",
+  startElapsedMs = 0,
+}: {
+  stage?: LoaderStage;
+  /** Start as if it had already been loading this long (preview page only). */
+  startElapsedMs?: number;
+}) {
+  const [elapsed, setElapsed] = useState(startElapsedMs);
   useEffect(() => {
-    const started = Date.now();
+    const started = Date.now() - startElapsedMs;
+    setElapsed(startElapsedMs);
     const t = setInterval(() => setElapsed(Date.now() - started), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [startElapsedMs]);
   const current = STEPS.findIndex((s) => s.key === stage);
   const slow = elapsed >= 8_000;
   const stuck = elapsed >= 15_000;

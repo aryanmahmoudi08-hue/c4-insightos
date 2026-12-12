@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as DailyWinRouteImport } from './routes/daily-win'
+import { Route as LoadingPreviewRouteImport } from './routes/loading-preview'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RequestAccessRouteImport } from './routes/request-access'
@@ -88,6 +89,11 @@ const AuthenticatedRoute = AuthenticatedRouteImport.update({
 const DailyWinRoute = DailyWinRouteImport.update({
   id: '/daily-win',
   path: '/daily-win',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoadingPreviewRoute = LoadingPreviewRouteImport.update({
+  id: '/loading-preview',
+  path: '/loading-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -424,6 +430,7 @@ const ApiPublicPrecallAssetTokenIndexRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/daily-win': typeof DailyWinRoute
+  '/loading-preview': typeof LoadingPreviewRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/request-access': typeof RequestAccessRoute
@@ -491,6 +498,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/daily-win': typeof DailyWinRoute
+  '/loading-preview': typeof LoadingPreviewRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/request-access': typeof RequestAccessRoute
@@ -560,6 +568,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/daily-win': typeof DailyWinRoute
+  '/loading-preview': typeof LoadingPreviewRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/request-access': typeof RequestAccessRoute
@@ -629,6 +638,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/daily-win'
+    | '/loading-preview'
     | '/login'
     | '/privacy'
     | '/request-access'
@@ -696,6 +706,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/daily-win'
+    | '/loading-preview'
     | '/login'
     | '/privacy'
     | '/request-access'
@@ -764,6 +775,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/daily-win'
+    | '/loading-preview'
     | '/login'
     | '/privacy'
     | '/request-access'
@@ -833,6 +845,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   DailyWinRoute: typeof DailyWinRoute
+  LoadingPreviewRoute: typeof LoadingPreviewRoute
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
   RequestAccessRoute: typeof RequestAccessRoute
@@ -886,6 +899,13 @@ declare module '@tanstack/react-router' {
       path: '/daily-win'
       fullPath: '/daily-win'
       preLoaderRoute: typeof DailyWinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/loading-preview': {
+      id: '/loading-preview'
+      path: '/loading-preview'
+      fullPath: '/loading-preview'
+      preLoaderRoute: typeof LoadingPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1412,6 +1432,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   DailyWinRoute: DailyWinRoute,
+  LoadingPreviewRoute: LoadingPreviewRoute,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
   RequestAccessRoute: RequestAccessRoute,
