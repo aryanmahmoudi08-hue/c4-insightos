@@ -53,6 +53,7 @@ import {
   type ActivityTone,
 } from "@/lib/live-activity";
 import { cn } from "@/lib/utils";
+import { LeadPopup } from "@/components/lead-popup";
 
 const ICONS: Record<string, LucideIcon> = {
   "payment.collected": BadgeDollarSign,
@@ -137,6 +138,8 @@ export function LiveActivityPanel() {
   const { getPerm } = useResourcePermissions();
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  // The same lead pop-up the Leads page and Inbox open.
+  const [popupLead, setPopupLead] = useState<string | null>(null);
   const { data: ctx } = useActivityContext(items, allowed && panel.open);
   const actions = useActivityActions();
   const wide = useWideScreen();
@@ -191,6 +194,7 @@ export function LiveActivityPanel() {
     if (!panel.open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (document.querySelector('[role="dialog"]')) return;
       const el = document.activeElement;
       if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
       panel.setOpen(false);
@@ -371,6 +375,7 @@ export function LiveActivityPanel() {
                       onNavigate={() => {
                         if (!wide) panel.setOpen(false);
                       }}
+                      onOpenLead={setPopupLead}
                     />
                   </Row>
                 ))}
@@ -387,6 +392,7 @@ export function LiveActivityPanel() {
           </Link>
         </footer>
       )}
+      {orgId && <LeadPopup orgId={orgId} leadId={popupLead} onClose={() => setPopupLead(null)} />}
     </aside>
   );
 }
@@ -550,6 +556,7 @@ function ItemActions({
   claimers,
   actions,
   onNavigate,
+  onOpenLead,
 }: {
   item: ActivityItem;
   ctx: ActivityContext | null;
@@ -559,6 +566,7 @@ function ItemActions({
   claimers: { userId: string; name: string }[];
   actions: ReturnType<typeof useActivityActions>;
   onNavigate: () => void;
+  onOpenLead: (leadId: string) => void;
 }) {
   const links = itemLinks(item);
   const mine = !!handle && handle.userId === ctx?.me;
@@ -583,14 +591,9 @@ function ItemActions({
           </Link>
         )}
         {links.record && (
-          <Link
-            to="/leads"
-            search={{ leadId: links.record }}
-            onClick={onNavigate}
-            className={actionBtn}
-          >
+          <button type="button" onClick={() => onOpenLead(links.record!)} className={actionBtn}>
             <UserRound className="h-3 w-3" /> Lead
-          </Link>
+          </button>
         )}
         {links.payments && (
           <Link
