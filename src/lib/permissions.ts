@@ -47,6 +47,14 @@ export const RESOURCES: ResourceDef[] = [
     edit: "Rearrange tiles and save custom dashboard widgets / metric definitions.",
   },
   {
+    key: "live_activity",
+    label: "Live activity",
+    group: "Main",
+    sensitive: true,
+    view: "The Live activity panel beside every page: each application, booking, cancellation, payment, failed payment, refund and new lead in the workspace as it happens, with names and amounts.",
+    edit: "Nothing to edit — it lists what's recorded elsewhere.",
+  },
+  {
     key: "crm",
     label: "CRM",
     group: "Sales",
@@ -500,6 +508,7 @@ const REP_VISIBLE_RESOURCES = [
 const SALES_MANAGER_VISIBLE = [
   "home",
   "dashboard",
+  "live_activity",
   "crm",
   "inbox",
   "automations",

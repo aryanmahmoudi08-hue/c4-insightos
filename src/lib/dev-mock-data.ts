@@ -3190,3 +3190,105 @@ export function mockMyNumbers(
     fxRates: {},
   });
 }
+
+/** Dev-bypass Live activity panel: the last few hours of a busy workspace,
+ *  in the shapes the event bus and leads table really hold. */
+export function mockLiveActivity() {
+  const now = Date.now();
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  const inDays = (d: number, hourUtc: number) => {
+    const t = new Date(now + d * 86_400_000);
+    t.setUTCHours(hourUtc, 0, 0, 0);
+    return t.toISOString();
+  };
+  const ev = (
+    id: string,
+    event_type: string,
+    min: number,
+    payload: object,
+    subject_id?: string,
+  ) => ({
+    id,
+    event_type,
+    occurred_at: ago(min),
+    subject_id: subject_id ?? null,
+    payload,
+  });
+  const events = [
+    ev("e1", "payment.collected", 2, {
+      amount_usd_cents: 250_000,
+      currency: "USD",
+      client_name: "Jordan Ellis",
+      product: "Career AI Accelerator",
+      processor: "stripe",
+    }),
+    ev("e2", "lead.application_submitted", 9, { application_data: {} }, "ml-1"),
+    ev("e3", "call.booked", 14, {
+      lead: { full_name: "Ana Ruiz" },
+      scheduled_for: inDays(2, 20),
+      closer_name: "Sam Ortiz",
+    }),
+    ev("e4", "payment.failed", 41, {
+      amount_usd_cents: 125_000,
+      currency: "USD",
+      client_name: "Marcus Lee",
+      failure_reason: "insufficient_funds",
+      processor: "stripe",
+    }),
+    ev("e5", "call.cancelled", 66, {
+      lead: { full_name: "Dev Patel" },
+      scheduled_for: inDays(1, 17),
+      cancellation_reason: "Need to talk it over with my partner",
+    }),
+    ev("e6", "call.closed_won", 95, {
+      lead: { full_name: "Chloe Martin" },
+      closer_name: "Riley Chen",
+      contract_value_cents: 600_000,
+    }),
+    ev("e7", "call.rescheduled", 140, {
+      lead: { full_name: "Omar Haddad" },
+      scheduled_for: inDays(3, 15),
+    }),
+    ev("e8", "lead.applied_not_booked", 200, {
+      lead: { full_name: "Grace Kim", source_platform: "youtube" },
+    }),
+    ev("e9", "payment.refunded", 60 * 26, {
+      amount_usd_cents: 50_000,
+      currency: "USD",
+      client_name: "Ben Ross",
+      reason: "requested_by_customer",
+    }),
+    ev("e10", "onboarding.submitted", 60 * 27, { client_name: "Jordan Ellis" }),
+  ];
+  const leads = [
+    {
+      id: "ml-1",
+      full_name: "Priya Shah",
+      created_at: ago(9),
+      source_platform: "instagram",
+      source_campaign: null,
+    },
+    {
+      id: "ml-2",
+      full_name: "Leo Park",
+      created_at: ago(23),
+      source_platform: "tiktok",
+      source_campaign: "Reel 14",
+    },
+    {
+      id: "ml-3",
+      full_name: "Sara Nunez",
+      created_at: ago(78),
+      source_platform: "linkedin",
+      source_campaign: null,
+    },
+    {
+      id: "ml-4",
+      full_name: "Tom Becker",
+      created_at: ago(60 * 25),
+      source_platform: "youtube",
+      source_campaign: "VSL",
+    },
+  ];
+  return { events, leads };
+}

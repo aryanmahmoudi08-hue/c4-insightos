@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { sumNormalizedCents } from "@/lib/currency";
 import { getHistoricalFxRatesFn } from "@/lib/fx.functions";
 import { fetchFxRates } from "@/hooks/use-fx-rates";
+import { LiveActivityToggle } from "@/components/live-activity-panel";
 
 // No leading "$" here — the DollarSign icon next to it already carries that glyph.
 const fmtMoney = (cents: number) => Math.round(cents / 100).toLocaleString();
@@ -142,6 +143,7 @@ export function LiveTicker() {
           FX incomplete
         </span>
       )}
+      <LiveActivityToggle />
     </div>
   );
 }

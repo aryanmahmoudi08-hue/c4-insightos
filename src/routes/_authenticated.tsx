@@ -16,6 +16,12 @@ import { DisplayTimezoneProvider } from "@/hooks/use-display-timezone";
 import { DemoModeProvider } from "@/hooks/use-demo-mode";
 import { SidebarCollapsedProvider, useSidebarCollapsed } from "@/hooks/use-sidebar-collapsed";
 import { LiveTicker } from "@/components/live-ticker";
+import { LiveActivityPanel } from "@/components/live-activity-panel";
+import {
+  useLiveActivityAllowed,
+  useLiveActivityPanel,
+  useWideScreen,
+} from "@/hooks/use-live-activity";
 import { CommandPalette } from "@/components/command-palette";
 import { RouteAccessGate } from "@/components/resource-gate";
 import { CustomCharts } from "@/components/custom-charts";
@@ -91,6 +97,12 @@ function AuthedShell() {
   // loses their place. Dialers only: it writes a dialer_callback work item,
   // so it would be a dead control for every other role.
   const showCallbackFab = hasRole("inbound_dialer") && !!orgId;
+  // On wide screens the Live activity panel sits beside the page, so the
+  // page makes room for it; on smaller ones it slides over the page.
+  const activityAllowed = useLiveActivityAllowed();
+  const activityPanel = useLiveActivityPanel();
+  const wide = useWideScreen();
+  const panelBeside = activityAllowed && activityPanel.open && wide;
   return (
     <div className="app-canvas min-h-screen">
       <AppSidebar />
@@ -100,6 +112,7 @@ function AuthedShell() {
           "relative min-h-screen overflow-x-clip transition-[margin] duration-200",
           collapsed ? "ml-0 md:ml-14" : "ml-0 md:ml-60",
         )}
+        style={panelBeside ? { marginRight: activityPanel.width } : undefined}
       >
         <LiveTicker />
         <RouteAccessGate>
@@ -108,6 +121,7 @@ function AuthedShell() {
         </RouteAccessGate>
       </main>
       {showCallbackFab && <DialerCallbackFab orgId={orgId!} devBypass={devBypass} />}
+      <LiveActivityPanel />
     </div>
   );
 }
