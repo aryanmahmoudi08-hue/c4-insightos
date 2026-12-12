@@ -6,6 +6,8 @@
  * Paths are the brand mark (public/brand/ascend-mark-blue.svg), split into
  * pieces so each can move on its own.
  */
+import { useEffect, useState } from "react";
+import { Check, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const UPPER_LEFT =
@@ -55,23 +57,120 @@ export function ButterflyMark({
   );
 }
 
-/** Full-screen "loading your workspace" state. */
-export function BrandLoader({ label = "Loading workspace" }: { label?: string }) {
+export type LoaderStage = "auth" | "workspace";
+
+const STEPS: { key: LoaderStage; label: string }[] = [
+  { key: "auth", label: "Signing you in" },
+  { key: "workspace", label: "Opening your workspace" },
+];
+
+/**
+ * Full-screen loading state for the app shell. It shows the step the shell
+ * is really waiting on (sign-in, then the workspace) rather than a made-up
+ * percentage, and if it's slow it says so and offers a reload instead of
+ * spinning forever.
+ */
+export function BrandLoader({ stage = "workspace" }: { stage?: LoaderStage }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const t = setInterval(() => setElapsed(Date.now() - started), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const current = STEPS.findIndex((s) => s.key === stage);
+  const slow = elapsed >= 8_000;
+  const stuck = elapsed >= 15_000;
+
   return (
     <div
       role="status"
       aria-live="polite"
-      className="grid min-h-screen place-items-center bg-background"
+      aria-label={STEPS[current].label}
+      className="app-canvas relative grid min-h-screen place-items-center overflow-hidden px-6"
     >
-      <div className="flex flex-col items-center gap-5">
-        <ButterflyMark size={72} />
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <span>{label}</span>
-          <span className="loader-dots" aria-hidden>
-            <span />
-            <span />
-            <span />
-          </span>
+      <div className="loader-stage flex w-full max-w-xs flex-col items-center">
+        {/* Mark, glow and orbit */}
+        <div className="relative grid h-40 w-40 place-items-center">
+          <span className="loader-glow absolute inset-4 rounded-full" aria-hidden />
+          <svg viewBox="0 0 160 160" className="loader-orbit absolute inset-0" aria-hidden>
+            <circle cx="80" cy="80" r="74" className="loader-track" />
+            <circle cx="80" cy="80" r="74" className="loader-arc" pathLength={100} />
+          </svg>
+          <ButterflyMark size={84} className="relative" />
+        </div>
+
+        <div className="loader-rise mt-6 text-center" style={{ animationDelay: "250ms" }}>
+          <div className="text-lg font-semibold tracking-tight text-foreground">Ascend OS</div>
+          <div className="mt-0.5 text-2xs uppercase tracking-[0.18em] text-muted-foreground">
+            Ascend Capital
+          </div>
+        </div>
+
+        {/* The real steps */}
+        <ol
+          className="loader-rise mt-8 w-full space-y-2.5"
+          style={{ animationDelay: "400ms" }}
+          aria-label="Loading steps"
+        >
+          {STEPS.map((s, i) => {
+            const done = i < current;
+            const active = i === current;
+            return (
+              <li
+                key={s.key}
+                className={cn(
+                  "flex items-center gap-3 text-[13px] transition-colors duration-300",
+                  done && "text-muted-foreground",
+                  active && "text-foreground",
+                  !done && !active && "text-muted-foreground/45",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors duration-300",
+                    done && "border-accent/50 bg-accent/15 text-accent",
+                    active && "border-accent/70",
+                    !done && !active && "border-border",
+                  )}
+                  aria-hidden
+                >
+                  {done ? (
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                  ) : active ? (
+                    <span className="loader-pip h-1.5 w-1.5 rounded-full bg-accent" />
+                  ) : null}
+                </span>
+                <span>{s.label}</span>
+                {done && <span className="sr-only">done</span>}
+              </li>
+            );
+          })}
+        </ol>
+
+        {/* Indeterminate bar: moving while work is happening, no fake % */}
+        <div
+          className="loader-rise mt-6 h-[3px] w-full overflow-hidden rounded-full bg-border/60"
+          style={{ animationDelay: "500ms" }}
+          aria-hidden
+        >
+          <span className="loader-bar block h-full w-1/3 rounded-full" />
+        </div>
+
+        <div className="mt-5 min-h-12 text-center text-2xs leading-relaxed text-muted-foreground">
+          {stuck ? (
+            <div className="loader-rise space-y-2">
+              <p>This is taking much longer than it should. Your connection may have dropped.</p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <RotateCw className="h-3.5 w-3.5" /> Reload
+              </button>
+            </div>
+          ) : slow ? (
+            <p className="loader-rise">Taking longer than usual. Still working on it.</p>
+          ) : null}
         </div>
       </div>
     </div>

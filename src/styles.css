@@ -939,6 +939,105 @@
     background: currentColor;
     opacity: 0.35;
   }
+  /* Shell loading screen (BrandLoader): glow, orbiting arc, rising
+     content and an indeterminate bar. Everything holds still under
+     prefers-reduced-motion. */
+  .loader-glow {
+    background: radial-gradient(circle, rgb(9 85 230 / 0.32), rgb(9 85 230 / 0) 70%);
+    filter: blur(6px);
+  }
+  .loader-orbit {
+    overflow: visible;
+  }
+  .loader-track {
+    fill: none;
+    stroke: var(--border);
+    stroke-width: 1;
+    opacity: 0.7;
+  }
+  .loader-arc {
+    fill: none;
+    stroke: #0955e6;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 22 78;
+    filter: drop-shadow(0 0 4px rgb(9 85 230 / 0.8));
+  }
+  .loader-bar {
+    background: linear-gradient(90deg, rgb(9 85 230 / 0), #0955e6, rgb(9 85 230 / 0));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .loader-glow {
+      animation: loader-breathe 3.6s ease-in-out infinite;
+    }
+    .loader-orbit {
+      animation: loader-spin 2.4s linear infinite;
+      transform-origin: 50% 50%;
+    }
+    .loader-arc {
+      animation: loader-sweep 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+    }
+    .loader-rise {
+      animation: loader-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .loader-pip {
+      animation: loader-dot 1.2s ease-in-out infinite;
+    }
+    .loader-bar {
+      animation: loader-slide 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loader-bar {
+      width: 100%;
+      opacity: 0.5;
+    }
+  }
+  @keyframes loader-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes loader-sweep {
+    0% {
+      stroke-dasharray: 6 94;
+    }
+    50% {
+      stroke-dasharray: 34 66;
+    }
+    100% {
+      stroke-dasharray: 6 94;
+    }
+  }
+  @keyframes loader-breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(0.94);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.06);
+    }
+  }
+  @keyframes loader-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes loader-slide {
+    from {
+      transform: translateX(-110%);
+    }
+    to {
+      transform: translateX(330%);
+    }
+  }
   @keyframes loader-dot {
     0%,
     100% {

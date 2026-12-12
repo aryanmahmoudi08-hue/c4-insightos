@@ -45,11 +45,11 @@ function AuthedLayout() {
   const orgQuery = useCurrentOrg();
 
   if (loading || !user) {
-    return <BrandLoader />;
+    return <BrandLoader stage="auth" />;
   }
 
   if (orgQuery.isPending) {
-    return <BrandLoader />;
+    return <BrandLoader stage="workspace" />;
   }
 
   if (orgQuery.isError || !orgQuery.data?.org_id) {
