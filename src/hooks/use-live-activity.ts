@@ -1,10 +1,20 @@
 import { useSyncExternalStore } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useCurrentOrg } from "@/hooks/use-auth";
 import { useDisplayTimezone } from "@/hooks/use-display-timezone";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
-import { buildFeed, FEED_EVENT_TYPES, type FeedLeadRow } from "@/lib/live-activity";
+import {
+  buildFeed,
+  FEED_EVENT_TYPES,
+  type ActivityContext,
+  type ActivityItem,
+  type FeedLeadRow,
+} from "@/lib/live-activity";
+import { activityContextFn, setActivityHandleFn } from "@/lib/live-activity.functions";
+import { claimLeadFn, listClaimersFn, reassignLeadFn } from "@/lib/conversation.functions";
 import { mockLiveActivity } from "@/lib/dev-mock-data";
 
 /* ── Panel state: open, width, last seen. Shared by the shell (which makes
@@ -153,5 +163,101 @@ export function useLiveActivity(enabled: boolean, open: boolean) {
       }
       return buildFeed(events.data ?? [], leadRows, timezone);
     },
+  });
+}
+
+/* ── Acting on items: who's on what, who holds each lead, and the actions. ── */
+
+const MOCK_CONTEXT = (items: ActivityItem[]): ActivityContext => ({
+  orgId: "dev",
+  me: "dev-user",
+  canClaim: false,
+  canAssign: true,
+  handles: items
+    .filter((i) => i.kind === "call.cancelled")
+    .map((i) => ({ itemKey: i.id, userId: "dev-sam", name: "Sam Ortiz", at: i.at })),
+  leads: Object.fromEntries(
+    items
+      .filter((i) => i.leadId)
+      .map((i, n) => [
+        i.leadId!,
+        n % 3 === 0
+          ? { state: "holding" as const, userId: "dev-jp", name: "Jordan Pike", expiresAt: null }
+          : { state: "open" as const, userId: null, name: null, expiresAt: null },
+      ]),
+  ),
+});
+
+export function useActivityContext(items: ActivityItem[] | undefined, enabled: boolean) {
+  const { devBypass } = useAuth();
+  const fetchContext = useServerFn(activityContextFn);
+  const itemKeys = (items ?? []).map((i) => i.id);
+  const leadIds = [...new Set((items ?? []).flatMap((i) => (i.leadId ? [i.leadId] : [])))];
+  return useQuery({
+    queryKey: ["live-activity-context", devBypass, itemKeys.join(","), leadIds.join(",")],
+    enabled: enabled && !!items,
+    refetchInterval: 20_000,
+    queryFn: async () =>
+      devBypass ? MOCK_CONTEXT(items ?? []) : fetchContext({ data: { itemKeys, leadIds } }),
+  });
+}
+
+export function useActivityActions() {
+  const qc = useQueryClient();
+  const { devBypass } = useAuth();
+  const setHandle = useServerFn(setActivityHandleFn);
+  const claim = useServerFn(claimLeadFn);
+  const reassign = useServerFn(reassignLeadFn);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["live-activity-context"] });
+  const onError = (e: Error) => toast.error(e.message);
+
+  const handle = useMutation({
+    mutationFn: async (v: { itemKey: string; on: boolean }) =>
+      devBypass ? { ok: true as const } : setHandle({ data: v }),
+    onSuccess: (r, v) => {
+      if (!r.ok) toast.message(`${r.heldBy} is already on it`);
+      else toast.success(v.on ? "You're on it — the team can see that" : "Let go");
+      refresh();
+    },
+    onError,
+  });
+  const claimLead = useMutation({
+    mutationFn: async (v: { orgId: string; leadId: string }) =>
+      devBypass ? null : claim({ data: v }),
+    onSuccess: () => {
+      toast.success("Claimed. Reach out within 5 minutes or it goes back to the pool.");
+      refresh();
+    },
+    onError,
+  });
+  const assignLead = useMutation({
+    mutationFn: async (v: { orgId: string; leadId: string; toUserId: string; name: string }) =>
+      devBypass
+        ? null
+        : reassign({ data: { orgId: v.orgId, leadId: v.leadId, toUserId: v.toUserId } }),
+    onSuccess: (_r, v) => {
+      toast.success(`Handed to ${v.name}`);
+      refresh();
+    },
+    onError,
+  });
+  return { handle, claimLead, assignLead };
+}
+
+/** Setters and dialers a manager can hand a lead to. */
+export function useClaimers(orgId: string | undefined, enabled: boolean) {
+  const { devBypass } = useAuth();
+  const list = useServerFn(listClaimersFn);
+  return useQuery({
+    queryKey: ["activity-claimers", orgId, devBypass],
+    enabled: enabled && (devBypass || !!orgId),
+    staleTime: 5 * 60_000,
+    queryFn: async () =>
+      devBypass
+        ? [
+            { userId: "dev-jp", name: "Jordan Pike" },
+            { userId: "dev-am", name: "Alex Moreau" },
+          ]
+        : list({ data: { orgId: orgId! } }),
   });
 }

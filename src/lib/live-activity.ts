@@ -30,6 +30,9 @@ export type ActivityItem = {
   /** "cash" moved, or a deal's "contract" value. */
   amountKind: "cash" | "contract" | null;
   tone: ActivityTone;
+  /** What it's about, for the row's actions. */
+  leadId: string | null;
+  clientId: string | null;
 };
 
 export const FEED_EVENTS: Record<
@@ -118,7 +121,13 @@ export function activityFromEvent(
   const p = obj(row.payload);
   const lead = obj(p.lead);
   const leadName = str(lead.full_name) ?? str(lead.name);
+  const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
   const base = {
+    leadId:
+      uuid(p.lead_id) ??
+      uuid(lead.id) ??
+      (row.event_type.startsWith("lead.") ? uuid(row.subject_id) : null),
+    clientId: uuid(p.client_id),
     id: row.id,
     at: row.occurred_at,
     kind: row.event_type,
@@ -229,6 +238,8 @@ export function activityFromLead(lead: FeedLeadRow): ActivityItem {
     amountCents: null,
     amountKind: null,
     tone: null,
+    leadId: lead.id,
+    clientId: null,
   };
 }
 
@@ -298,3 +309,50 @@ export function dayLabel(at: string, now: Date, timeZone: string): string {
     day: "numeric",
   });
 }
+
+/* ── Acting on an item ── */
+
+/** Problems someone should pick up: failed / refunded / disputed money,
+ *  cancelled or moved calls, and leads waiting on a first touch. */
+export function needsAction(item: ActivityItem): boolean {
+  if (item.tone === "bad" || item.tone === "warn") return true;
+  return item.kind === "lead.opt_in" || item.kind === "lead.application_submitted";
+}
+
+/** Where the item's actions go. Only links with something behind them. */
+export function itemLinks(item: ActivityItem): {
+  thread: string | null;
+  record: string | null;
+  payments: { client?: string; q?: string } | null;
+} {
+  const money = item.kind.startsWith("payment.");
+  return {
+    thread: item.leadId,
+    record: item.leadId,
+    payments: money
+      ? item.clientId
+        ? { client: item.clientId }
+        : item.who
+          ? { q: item.who }
+          : {}
+      : null,
+  };
+}
+
+/* ── Shared with the server: who is on what ── */
+
+export type ActivityHandle = { itemKey: string; userId: string; name: string; at: string };
+export type LeadHolder = {
+  state: "open" | "dm" | "holding" | "expired" | "owned";
+  userId: string | null;
+  name: string | null;
+  expiresAt: string | null;
+};
+export type ActivityContext = {
+  orgId: string;
+  me: string;
+  canClaim: boolean;
+  canAssign: boolean;
+  handles: ActivityHandle[];
+  leads: Record<string, LeadHolder>;
+};

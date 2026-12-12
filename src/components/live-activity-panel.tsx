@@ -3,6 +3,11 @@ import { Link } from "@tanstack/react-router";
 import {
   Activity,
   BadgeDollarSign,
+  ChevronDown,
+  CreditCard,
+  Hand,
+  MessageSquare,
+  UserRound,
   CalendarCheck,
   CalendarClock,
   CalendarPlus,
@@ -21,19 +26,29 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useMoney } from "@/hooks/use-money";
+import { useCurrentOrg } from "@/hooks/use-auth";
 import { useDisplayTimezone } from "@/hooks/use-display-timezone";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
 import {
   PANEL_MAX,
   PANEL_MIN,
+  useActivityActions,
+  useActivityContext,
+  useClaimers,
   useLiveActivity,
   useLiveActivityAllowed,
   useLiveActivityPanel,
+  useWideScreen,
 } from "@/hooks/use-live-activity";
 import {
   dayLabel,
+  itemLinks,
+  needsAction,
   sinceLabel,
+  type ActivityContext,
   type ActivityGroup,
+  type ActivityHandle,
+  type LeadHolder,
   type ActivityItem,
   type ActivityTone,
 } from "@/lib/live-activity";
@@ -63,8 +78,10 @@ const TONE_CHIP: Record<NonNullable<ActivityTone> | "none", string> = {
   none: "bg-muted text-muted-foreground",
 };
 
-const FILTERS: { value: ActivityGroup | "all"; label: string }[] = [
+type Filter = ActivityGroup | "all" | "action";
+const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "action", label: "Needs action" },
   { value: "money", label: "Money" },
   { value: "calls", label: "Calls" },
   { value: "leads", label: "Leads" },
@@ -118,7 +135,29 @@ export function LiveActivityPanel() {
   const { timezone } = useDisplayTimezone();
   const money = useMoney();
   const { getPerm } = useResourcePermissions();
-  const [filter, setFilter] = useState<ActivityGroup | "all">("all");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const { data: ctx } = useActivityContext(items, allowed && panel.open);
+  const actions = useActivityActions();
+  const wide = useWideScreen();
+  const { data: org } = useCurrentOrg();
+  const orgId = (org as { org_id?: string } | undefined)?.org_id ?? ctx?.orgId;
+  const { data: claimers } = useClaimers(orgId, allowed && panel.open && !!ctx?.canAssign);
+  const handles = useMemo(
+    () => new Map((ctx?.handles ?? []).map((h) => [h.itemKey, h])),
+    [ctx?.handles],
+  );
+  // Still waiting on someone: a problem nobody has said they're on, or a new
+  // lead nobody holds yet.
+  const waiting = (i: ActivityItem) => {
+    if (!needsAction(i) || handles.has(i.id)) return false;
+    if (i.group === "leads" && i.leadId) {
+      const h = ctx?.leads[i.leadId];
+      if (h && (h.state === "holding" || h.state === "owned" || h.state === "dm")) return false;
+    }
+    return true;
+  };
+  const waitingCount = (items ?? []).filter(waiting).length;
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [now, setNow] = useState(() => new Date());
   // What arrived while the panel was open gets a brief highlight.
@@ -162,8 +201,12 @@ export function LiveActivityPanel() {
   }, [panel.open]);
 
   const shown = useMemo(
-    () => (items ?? []).filter((i) => filter === "all" || i.group === filter),
-    [items, filter],
+    () =>
+      (items ?? []).filter((i) =>
+        filter === "all" ? true : filter === "action" ? waiting(i) : i.group === filter,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, filter, handles, ctx?.leads],
   );
   const days = useMemo(() => {
     const out: { label: string; items: ActivityItem[] }[] = [];
@@ -269,6 +312,11 @@ export function LiveActivityPanel() {
             )}
           >
             {f.label}
+            {f.value === "action" && waitingCount > 0 && (
+              <span className="ml-1 rounded-full bg-warning/15 px-1.5 text-[10px] tabular-nums text-warning">
+                {waitingCount}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -282,7 +330,9 @@ export function LiveActivityPanel() {
           <Note>
             {filter === "all"
               ? "Nothing in the last 7 days yet. Applications, bookings, payments and new leads show up here as they happen."
-              : "Nothing of this kind in the last 7 days."}
+              : filter === "action"
+                ? "Nothing waiting on anyone. Every problem has someone on it."
+                : "Nothing of this kind in the last 7 days."}
           </Note>
         ) : (
           days.map((d) => (
@@ -303,7 +353,26 @@ export function LiveActivityPanel() {
                     })}
                     money={money}
                     fresh={fresh.has(i.id)}
-                  />
+                    expanded={openId === i.id}
+                    onToggle={() => setOpenId((o) => (o === i.id ? null : i.id))}
+                    handle={handles.get(i.id) ?? null}
+                    holder={i.leadId ? (ctx?.leads[i.leadId] ?? null) : null}
+                    waiting={waiting(i)}
+                    me={ctx?.me ?? null}
+                  >
+                    <ItemActions
+                      item={i}
+                      ctx={ctx ?? null}
+                      orgId={orgId}
+                      handle={handles.get(i.id) ?? null}
+                      holder={i.leadId ? (ctx?.leads[i.leadId] ?? null) : null}
+                      claimers={claimers ?? []}
+                      actions={actions}
+                      onNavigate={() => {
+                        if (!wide) panel.setOpen(false);
+                      }}
+                    />
+                  </Row>
                 ))}
               </ol>
             </section>
@@ -328,12 +397,26 @@ function Row({
   exact,
   money,
   fresh,
+  expanded,
+  onToggle,
+  handle,
+  holder,
+  waiting,
+  me,
+  children,
 }: {
   item: ActivityItem;
   when: string;
   exact: string;
   money: (cents: number) => string;
   fresh: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  handle: ActivityHandle | null;
+  holder: LeadHolder | null;
+  waiting: boolean;
+  me: string | null;
+  children: ReactNode;
 }) {
   const Icon = ICONS[item.kind] ?? Activity;
   const amountTone =
@@ -342,49 +425,238 @@ function Row({
         ? "text-destructive"
         : "text-spectrum-hot"
       : "text-foreground";
+  const panelId = `activity-${item.id}`;
   return (
     <li
       className={cn(
-        "flex gap-3 px-4 py-2.5 transition-colors duration-700",
-        fresh ? "bg-accent/[0.08]" : "hover:bg-muted/40",
+        "border-l-2 transition-colors duration-700",
+        expanded ? "border-accent bg-muted/40" : "border-transparent",
+        fresh && !expanded && "bg-accent/[0.08]",
       )}
     >
-      <span
-        className={cn(
-          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
-          TONE_CHIP[item.tone ?? "none"],
-        )}
-        aria-hidden
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        className="flex w-full gap-3 px-4 py-2.5 text-left hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
       >
-        <Icon className="h-3.5 w-3.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="min-w-0 text-xs font-medium">
-            {item.title}
-            {item.amountCents != null && (
-              <span className={cn("ml-1.5 tabular-nums", amountTone)}>
-                {money(item.amountCents)}
-                {item.amountKind === "contract" && (
-                  <span className="ml-1 font-normal text-muted-foreground">contract</span>
+        <span
+          className={cn(
+            "relative mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+            TONE_CHIP[item.tone ?? "none"],
+          )}
+          aria-hidden
+        >
+          <Icon className="h-3.5 w-3.5" />
+          {waiting && (
+            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-warning ring-2 ring-background" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="min-w-0 text-xs font-medium">
+              {item.title}
+              {item.amountCents != null && (
+                <span className={cn("ml-1.5 tabular-nums", amountTone)}>
+                  {money(item.amountCents)}
+                  {item.amountKind === "contract" && (
+                    <span className="ml-1 font-normal text-muted-foreground">contract</span>
+                  )}
+                </span>
+              )}
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              <time
+                dateTime={item.at}
+                title={exact}
+                className="text-3xs tabular-nums text-muted-foreground"
+              >
+                {when}
+              </time>
+              <ChevronDown
+                className={cn(
+                  "h-3 w-3 text-muted-foreground transition-transform",
+                  expanded && "rotate-180",
                 )}
-              </span>
-            )}
-          </p>
-          <time
-            dateTime={item.at}
-            title={exact}
-            className="shrink-0 text-3xs tabular-nums text-muted-foreground"
-          >
-            {when}
-          </time>
+                aria-hidden
+              />
+            </span>
+          </span>
+          {item.who && (
+            <span className="block truncate text-2xs text-foreground/85">{item.who}</span>
+          )}
+          {item.detail && (
+            <span className="mt-0.5 block text-3xs leading-snug text-muted-foreground">
+              {item.detail}
+            </span>
+          )}
+          {(handle || (item.group === "leads" && holder && holder.state !== "open")) && (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {handle && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent/12 px-1.5 py-px text-[10px] font-medium text-accent">
+                  <Hand className="h-2.5 w-2.5" />
+                  {handle.userId === me ? "You're on it" : `${handle.name} is on it`}
+                </span>
+              )}
+              {item.group === "leads" && holder && holder.state !== "open" && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
+                  <UserRound className="h-2.5 w-2.5" />
+                  {holderLabel(holder, me)}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
+      {expanded && (
+        <div id={panelId} className="pb-3 pl-14 pr-4">
+          {children}
         </div>
-        {item.who && <p className="truncate text-2xs text-foreground/85">{item.who}</p>}
-        {item.detail && (
-          <p className="mt-0.5 text-3xs leading-snug text-muted-foreground">{item.detail}</p>
+      )}
+    </li>
+  );
+}
+
+function holderLabel(h: LeadHolder, me: string | null): string {
+  const who = h.userId && h.userId === me ? "You" : (h.name ?? "A teammate");
+  if (h.state === "holding") return `${who} claimed it`;
+  if (h.state === "expired") return `${who}'s claim ran out`;
+  if (h.state === "dm") return `${h.name ?? "A DM setter"}'s DM lead`;
+  return h.userId === me ? "Your lead" : `${who}'s lead`;
+}
+
+const HINTS: Record<string, string> = {
+  "call.cancelled": "Text or email them from the conversation to get a new time booked.",
+  "call.rescheduled": "Worth a quick confirm so the new time holds.",
+  "payment.failed": "Open Payments to see the plan and follow up on the charge.",
+  "payment.disputed": "The dispute's details and deadline are on the payment.",
+  "payment.refunded": "Check the client's plan in Payments.",
+  "lead.applied_not_booked": "Send them the booking link from the conversation.",
+  "lead.unworked": "Nobody has reached out yet. Claim it or hand it to a rep.",
+  "lead.opt_in": "New lead. First touch wins.",
+  "lead.application_submitted": "Applied. Reach out while it's fresh.",
+};
+
+const actionBtn =
+  "inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+
+function ItemActions({
+  item,
+  ctx,
+  orgId,
+  handle,
+  holder,
+  claimers,
+  actions,
+  onNavigate,
+}: {
+  item: ActivityItem;
+  ctx: ActivityContext | null;
+  orgId: string | undefined;
+  handle: ActivityHandle | null;
+  holder: LeadHolder | null;
+  claimers: { userId: string; name: string }[];
+  actions: ReturnType<typeof useActivityActions>;
+  onNavigate: () => void;
+}) {
+  const links = itemLinks(item);
+  const mine = !!handle && handle.userId === ctx?.me;
+  const isLead = item.group === "leads" && !!item.leadId;
+  const canClaim =
+    isLead && !!ctx?.canClaim && (!holder || holder.state === "open" || holder.state === "expired");
+  const canAssign = isLead && !!ctx?.canAssign && holder?.state !== "dm";
+  const hint = HINTS[item.kind];
+
+  return (
+    <div className="space-y-2.5">
+      {hint && <p className="text-3xs leading-snug text-muted-foreground">{hint}</p>}
+      <div className="flex flex-wrap gap-1.5">
+        {links.thread && (
+          <Link
+            to="/inbox"
+            search={{ view: undefined, lead: links.thread }}
+            onClick={onNavigate}
+            className={actionBtn}
+          >
+            <MessageSquare className="h-3 w-3" /> Conversation
+          </Link>
+        )}
+        {links.record && (
+          <Link
+            to="/leads"
+            search={{ leadId: links.record }}
+            onClick={onNavigate}
+            className={actionBtn}
+          >
+            <UserRound className="h-3 w-3" /> Lead
+          </Link>
+        )}
+        {links.payments && (
+          <Link
+            to="/payments"
+            search={{ client: links.payments.client, q: links.payments.q }}
+            onClick={onNavigate}
+            className={actionBtn}
+          >
+            <CreditCard className="h-3 w-3" /> Payments
+          </Link>
+        )}
+        {canClaim && orgId && (
+          <button
+            type="button"
+            className={cn(actionBtn, "border-accent/50 text-accent")}
+            disabled={actions.claimLead.isPending}
+            onClick={() => actions.claimLead.mutate({ orgId, leadId: item.leadId! })}
+          >
+            <UserRound className="h-3 w-3" /> Claim lead
+          </button>
+        )}
+        {ctx && (!handle || mine || ctx.canAssign) && (
+          <button
+            type="button"
+            aria-pressed={!!handle}
+            className={cn(actionBtn, handle ? "border-accent/50 bg-accent/10 text-accent" : "")}
+            disabled={actions.handle.isPending}
+            onClick={() => actions.handle.mutate({ itemKey: item.id, on: !handle })}
+          >
+            <Hand className="h-3 w-3" />
+            {!handle ? "I'm on it" : mine ? "Let it go" : `Clear ${handle.name}`}
+          </button>
         )}
       </div>
-    </li>
+      {canAssign && orgId && claimers.length > 0 && (
+        <label className="flex items-center gap-2 text-3xs text-muted-foreground">
+          <span className="shrink-0">Hand to</span>
+          <select
+            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-2xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            value=""
+            disabled={actions.assignLead.isPending}
+            onChange={(e) => {
+              const to = claimers.find((c) => c.userId === e.target.value);
+              if (to)
+                actions.assignLead.mutate({
+                  orgId,
+                  leadId: item.leadId!,
+                  toUserId: to.userId,
+                  name: to.name,
+                });
+            }}
+          >
+            <option value="" disabled>
+              {holder?.userId ? "Someone else…" : "Pick a setter or dialer…"}
+            </option>
+            {claimers
+              .filter((c) => c.userId !== holder?.userId)
+              .map((c) => (
+                <option key={c.userId} value={c.userId}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+    </div>
   );
 }
 

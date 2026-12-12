@@ -3212,7 +3212,15 @@ export function mockLiveActivity() {
     event_type,
     occurred_at: ago(min),
     subject_id: subject_id ?? null,
-    payload,
+    // Every mock item is about a (fake) lead and, for money, a client, so
+    // the panel's actions show in the preview.
+    payload: {
+      lead_id: `00000000-0000-4000-8000-${id.replace(/\D/g, "").padStart(12, "0")}`,
+      ...(event_type.startsWith("payment.")
+        ? { client_id: `00000000-0000-4000-9000-${id.replace(/\D/g, "").padStart(12, "0")}` }
+        : {}),
+      ...payload,
+    },
   });
   const events = [
     ev("e1", "payment.collected", 2, {

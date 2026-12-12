@@ -4,6 +4,8 @@ import {
   buildFeed,
   dayLabel,
   FEED_EVENT_TYPES,
+  itemLinks,
+  needsAction,
   sinceLabel,
   type FeedEventRow,
 } from "./live-activity";
@@ -172,5 +174,49 @@ describe("time labels", () => {
     // 2 AM UTC on the 11th is still the 10th in New York.
     expect(dayLabel("2026-12-11T02:00:00Z", now, TZ)).toBe("Yesterday");
     expect(dayLabel("2026-12-08T15:00:00Z", now, TZ)).toBe("Tue, Dec 8");
+  });
+});
+
+describe("acting on items", () => {
+  const LEAD = "11111111-1111-4111-8111-111111111111";
+  const CLIENT = "22222222-2222-4222-8222-222222222222";
+  const item = (event_type: string, payload: object, extra: object = {}) =>
+    activityFromEvent(ev(event_type, payload, "2026-12-11T15:00:00Z", extra), new Map(), TZ)!;
+
+  it("knows which lead and client each item is about", () => {
+    expect(item("call.cancelled", { lead_id: LEAD }).leadId).toBe(LEAD);
+    expect(item("call.booked", { lead: { id: LEAD } }).leadId).toBe(LEAD);
+    expect(item("lead.application_submitted", {}, { subject_id: LEAD }).leadId).toBe(LEAD);
+    expect(item("payment.failed", { lead_id: LEAD, client_id: CLIENT })).toMatchObject({
+      leadId: LEAD,
+      clientId: CLIENT,
+    });
+    // A payment's subject is the payment, not a lead.
+    expect(item("payment.collected", {}, { subject_id: LEAD }).leadId).toBeNull();
+    expect(item("call.booked", { lead_id: "not-a-uuid" }).leadId).toBeNull();
+  });
+
+  it("flags problems and fresh leads as needing someone", () => {
+    expect(needsAction(item("payment.failed", {}))).toBe(true);
+    expect(needsAction(item("call.cancelled", {}))).toBe(true);
+    expect(needsAction(item("lead.application_submitted", {}))).toBe(true);
+    expect(needsAction(item("payment.collected", {}))).toBe(false);
+    expect(needsAction(item("call.booked", {}))).toBe(false);
+  });
+
+  it("links to the conversation, the lead and the payments it's about", () => {
+    expect(itemLinks(item("payment.failed", { lead_id: LEAD, client_id: CLIENT }))).toEqual({
+      thread: LEAD,
+      record: LEAD,
+      payments: { client: CLIENT },
+    });
+    expect(itemLinks(item("payment.collected", { client_name: "Jordan Ellis" })).payments).toEqual({
+      q: "Jordan Ellis",
+    });
+    expect(itemLinks(item("call.booked", {}))).toEqual({
+      thread: null,
+      record: null,
+      payments: null,
+    });
   });
 });
