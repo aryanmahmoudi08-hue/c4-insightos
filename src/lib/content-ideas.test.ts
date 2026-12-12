@@ -4,6 +4,8 @@ import {
   contentTypeLabel,
   ideaProblems,
   ideaRow,
+  otherContentType,
+  parseContentType,
   type ContentIdeaInput,
 } from "./content-ideas";
 
@@ -45,8 +47,10 @@ describe("FUNNEL_STAGES", () => {
     );
   });
 
-  it("never reuses a type key across stages", () => {
-    const all = FUNNEL_STAGES.flatMap((f) => f.types.map((t) => t.key));
+  it("never reuses a type key across stages (Other is shared on purpose)", () => {
+    const all = FUNNEL_STAGES.flatMap((f) => f.types.map((t) => t.key)).filter(
+      (k) => k !== "other",
+    );
     expect(new Set(all).size).toBe(all.length);
   });
 });
@@ -99,5 +103,27 @@ describe("contentTypeLabel", () => {
     expect(contentTypeLabel("BOF", "objection_handling")).toBe("Objection pre-handling");
     expect(contentTypeLabel("TOF", null)).toBeNull();
     expect(contentTypeLabel(null, "educational")).toBe("Educational");
+  });
+});
+
+describe("Other content kind", () => {
+  it("is offered in every stage", () => {
+    for (const s of FUNNEL_STAGES) expect(s.types.at(-1)?.label).toBe("Other");
+  });
+
+  it("saves with or without a description, tidied", () => {
+    expect(ideaProblems({ ...base, content_type: "other" })).toEqual([]);
+    expect(ideaProblems({ ...base, content_type: otherContentType("Q&A ") })).toEqual([]);
+    expect(ideaRow({ ...base, content_type: "other:  Q&A  " }).content_type).toBe("other:Q&A");
+    expect(ideaRow({ ...base, content_type: "other:   " }).content_type).toBe("other");
+    expect(otherContentType("Day in ")).toBe("other:Day in ");
+    expect(otherContentType("x".repeat(80))).toHaveLength("other:".length + 50);
+  });
+
+  it("shows what the person wrote, or Other", () => {
+    expect(contentTypeLabel("TOF", "other:Day in the life")).toBe("Day in the life");
+    expect(contentTypeLabel("MOF", "other")).toBe("Other");
+    expect(parseContentType("other:Q&A")).toEqual({ key: "other", custom: "Q&A" });
+    expect(parseContentType("proof")).toEqual({ key: "proof", custom: "" });
   });
 });

@@ -10,6 +10,37 @@ export type FunnelStage = "TOF" | "MOF" | "BOF";
 
 export type ContentType = { key: string; label: string; hint: string };
 
+/**
+ * "Other", in every stage, for an idea none of the types fit. The person can
+ * say what kind it is; that's stored as `other:<what they wrote>` in
+ * content_type (text, max 60), so no migration or new column.
+ */
+export const OTHER_KEY = "other";
+const OTHER_TYPE: ContentType = {
+  key: OTHER_KEY,
+  label: "Other",
+  hint: "None of these fit. Say what kind it is, if you like.",
+};
+export const OTHER_MAX = 50;
+
+/** Split a content_type into its key and, for Other, what the person wrote. */
+export function parseContentType(type: string | null | undefined): {
+  key: string;
+  custom: string;
+} {
+  if (!type) return { key: "", custom: "" };
+  if (type === OTHER_KEY || type.startsWith(`${OTHER_KEY}:`))
+    return { key: OTHER_KEY, custom: type.slice(OTHER_KEY.length + 1) };
+  return { key: type, custom: "" };
+}
+
+/** content_type for Other with an optional description. */
+export function otherContentType(custom: string): string {
+  // Not trimmed here, so a space can be typed; ideaRow tidies it on save.
+  const c = custom.replace(/^\s+/, "").slice(0, OTHER_MAX);
+  return c ? `${OTHER_KEY}:${c}` : OTHER_KEY;
+}
+
 export const FUNNEL_STAGES: {
   key: FunnelStage;
   label: string;
@@ -32,6 +63,7 @@ export const FUNNEL_STAGES: {
       },
       // Added: reach content whose job is just to be watched to the end.
       { key: "entertaining", label: "Entertaining", hint: "Fun first — trends, skits, stories." },
+      OTHER_TYPE,
     ],
   },
   {
@@ -54,6 +86,7 @@ export const FUNNEL_STAGES: {
         label: "Behind the scenes",
         hint: "How you and your clients work.",
       },
+      OTHER_TYPE,
     ],
   },
   {
@@ -71,6 +104,7 @@ export const FUNNEL_STAGES: {
       { key: "action", label: "Action-oriented", hint: "A clear reason to apply or book now." },
       // Added: buyers comparing you with doing it alone or another offer.
       { key: "comparison", label: "Comparison", hint: "You vs. DIY or the alternatives." },
+      OTHER_TYPE,
     ],
   },
 ];
@@ -118,6 +152,8 @@ export function contentTypeLabel(
   type: string | null | undefined,
 ): string | null {
   if (!type) return null;
+  const parsed = parseContentType(type);
+  if (parsed.key === OTHER_KEY) return parsed.custom.trim() || OTHER_TYPE.label;
   const s = FUNNEL_STAGES.find((f) => f.key === stage);
   return (
     s?.types.find((t) => t.key === type)?.label ??
@@ -132,7 +168,7 @@ export function ideaProblems(input: ContentIdeaInput): string[] {
   if (!input.title.trim()) problems.push("Give the idea a title.");
   const stage = FUNNEL_STAGES.find((s) => s.key === input.funnel_stage);
   if (!stage) problems.push("Pick top, middle or bottom of funnel.");
-  else if (!stage.types.some((t) => t.key === input.content_type))
+  else if (!stage.types.some((t) => t.key === parseContentType(input.content_type).key))
     problems.push(`Pick what kind of ${stage.key} content it is.`);
   if (!IDEA_PLATFORMS.some((p) => p.key === input.platform))
     problems.push("Pick where it's posted.");
@@ -150,7 +186,7 @@ export function ideaRow(input: ContentIdeaInput) {
   return {
     title: input.title.trim(),
     funnel_stage: input.funnel_stage,
-    content_type: input.content_type,
+    content_type: tidyContentType(input.content_type),
     platform: input.platform,
     script_mode: input.script_mode,
     hook: input.hook.trim(),
@@ -158,4 +194,9 @@ export function ideaRow(input: ContentIdeaInput) {
     cta: opt(input.cta),
     scheduled_date: input.scheduled_date || null,
   };
+}
+
+function tidyContentType(type: string): string {
+  const p = parseContentType(type);
+  return p.key === OTHER_KEY ? otherContentType(p.custom.trim()) : type;
 }

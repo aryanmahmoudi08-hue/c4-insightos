@@ -19,8 +19,12 @@ import { SPECTRUM_CHIP_CLASS, type SpectrumPosition } from "@/lib/spectrum";
 import {
   FUNNEL_STAGES,
   IDEA_PLATFORMS,
+  OTHER_KEY,
+  OTHER_MAX,
   SCRIPT_MODES,
   ideaProblems,
+  otherContentType,
+  parseContentType,
   type ContentIdeaInput,
   type FunnelStage,
   type ScriptMode,
@@ -81,7 +85,8 @@ export function ContentIdeaDialog({
     setForm((f) => ({ ...f, [key]: value }));
 
   const stage = FUNNEL_STAGES.find((s) => s.key === form.funnel_stage) ?? FUNNEL_STAGES[0];
-  const chosenType = stage.types.find((t) => t.key === form.content_type);
+  const typeParts = parseContentType(form.content_type);
+  const chosenType = stage.types.find((t) => t.key === typeParts.key);
   const problems = ideaProblems(form);
   const scripted = form.script_mode === "full_script";
 
@@ -178,13 +183,13 @@ export function ContentIdeaDialog({
             <legend className="text-sm font-medium">What kind of {stage.key} content</legend>
             <div className="flex flex-wrap gap-1.5">
               {stage.types.map((t) => {
-                const on = t.key === form.content_type;
+                const on = t.key === typeParts.key;
                 return (
                   <button
                     key={t.key}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => set("content_type", t.key)}
+                    onClick={() => !on && set("content_type", t.key)}
                     className={cn(
                       "rounded-full border px-3 py-1 text-xs transition-colors",
                       on
@@ -197,6 +202,16 @@ export function ContentIdeaDialog({
                 );
               })}
             </div>
+            {typeParts.key === OTHER_KEY && (
+              <Input
+                autoFocus
+                aria-label={`What kind of ${stage.key} content`}
+                placeholder="What kind is it? e.g. Q&A, Day in the life"
+                maxLength={OTHER_MAX}
+                value={typeParts.custom}
+                onChange={(e) => set("content_type", otherContentType(e.target.value))}
+              />
+            )}
             <p className="min-h-[1.25rem] text-2xs text-muted-foreground">
               {chosenType ? chosenType.hint : "Pick the one that fits best."}
             </p>
