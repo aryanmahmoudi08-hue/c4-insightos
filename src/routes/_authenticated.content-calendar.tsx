@@ -36,6 +36,8 @@ import {
   Lightbulb,
   Layers,
   ShieldCheck,
+  Plus,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BentoGrid, BentoCell } from "@/components/bento-grid";
@@ -48,6 +50,8 @@ import {
 import { contentPipelineFn, updateContentPipelineStatusFn } from "@/lib/content-pipeline.functions";
 import { dispatchContentReady } from "@/lib/dispatch.functions";
 import { mockContentPipeline } from "@/lib/dev-mock-data";
+import { ContentIdeaDialog, type IdeaDraft } from "@/components/content-idea-dialog";
+import { contentTypeLabel, type FunnelStage, type ScriptMode } from "@/lib/content-ideas";
 
 type Sched = {
   id: string;
@@ -69,7 +73,41 @@ type Sched = {
   posting_instructions: string | null;
   /** Short id used as utm_content on this piece's links. */
   tracking_id?: string | null;
+  content_type?: string | null;
+  script_mode?: string | null;
 };
+
+/** A piece as the idea form edits it. */
+function ideaDraftOf(p: {
+  id: string;
+  title: string | null;
+  platform: string;
+  hook: string | null;
+  body: string | null;
+  cta: string | null;
+  funnel_stage: string | null;
+  scheduled_date: string | null;
+  content_type?: string | null;
+  script_mode?: string | null;
+}): IdeaDraft {
+  const stage = (p.funnel_stage ?? "").toUpperCase();
+  return {
+    id: p.id,
+    title: p.title ?? "",
+    platform: p.platform,
+    hook: p.hook ?? "",
+    body: p.body ?? "",
+    cta: p.cta ?? "",
+    scheduled_date: p.scheduled_date ?? "",
+    funnel_stage: (["TOF", "MOF", "BOF"].includes(stage) ? stage : "TOF") as FunnelStage,
+    content_type: p.content_type ?? "",
+    script_mode: (p.script_mode === "full_script"
+      ? "full_script"
+      : p.body?.trim() && !p.script_mode
+        ? "full_script"
+        : "hook_notes") as ScriptMode,
+  };
+}
 
 // Identity colors (content-format, categorical) — deliberately lower saturation
 // than the spectrum data-language and hue-clear of its 230-350 arc, so a format
@@ -139,6 +177,8 @@ type PipelinePiece = {
   voice_notes: string | null;
   why_it_works: string | null;
   posting_instructions: string | null;
+  content_type?: string | null;
+  script_mode?: string | null;
 };
 
 const iso = (d: Date) =>
@@ -233,6 +273,8 @@ function ContentCalendar() {
     return d;
   });
   const [openPiece, setOpenPiece] = useState<Sched | null>(null);
+  // The idea form: null = closed, {} = a new idea, a draft = editing one.
+  const [ideaForm, setIdeaForm] = useState<IdeaDraft | null>(null);
 
   const { data: pieces = [] } = useQuery({
     queryKey: ["content-schedule", orgId],
@@ -241,7 +283,7 @@ function ContentCalendar() {
       const { data, error } = await supabase
         .from("content_pieces")
         .select(
-          "id, title, platform, hook, body, cta, funnel_stage, angle, topic, pipeline_status, scheduled_date, scheduled_time, post_format, repurpose_plan, voice_notes, why_it_works, posting_instructions, tracking_id",
+          "id, title, platform, hook, body, cta, funnel_stage, angle, topic, pipeline_status, scheduled_date, scheduled_time, post_format, repurpose_plan, voice_notes, why_it_works, posting_instructions, tracking_id, content_type, script_mode",
         )
         .eq("org_id", orgId!)
         .not("scheduled_date", "is", null)
@@ -379,6 +421,21 @@ function ContentCalendar() {
         subtitle="Every approved post, scripted and scheduled — nothing left to figure out"
       />
       <div className="p-4 md:p-6 space-y-4">
+        {canViewPipeline && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+            <div>
+              <div className="text-sm font-medium">Got a content idea?</div>
+              <div className="text-2xs text-muted-foreground">
+                Tag it top, middle or bottom of funnel, then write a hook and notes or the full
+                script. Give it a date to put it on the calendar.
+              </div>
+            </div>
+            <Button size="sm" onClick={() => setIdeaForm({})}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              New idea
+            </Button>
+          </div>
+        )}
         {/* Page hero (B1) — this month's posting pipeline as a 3-stage funnel
             (scheduled -> ready -> posted reads naturally as cold->mid->hot),
             with the format-mix count as a companion tile so the grid fully
@@ -598,10 +655,10 @@ function ContentCalendar() {
               </h3>
               <span
                 className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-4xs uppercase tracking-wider text-muted-foreground"
-                title="Visible only to Admin and Growth Operator — enforced server-side, not just by hiding this section."
+                title="Visible only to Owners, Admins and Growth Operators — enforced server-side, not just by hiding this section."
               >
                 <ShieldCheck className="h-3 w-3" />
-                Admin · Growth Ops
+                Owner · Admin · Growth Ops
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
@@ -623,6 +680,16 @@ function ContentCalendar() {
                         </span>
                         <span className="text-2xs text-muted-foreground">{items.length}</span>
                       </div>
+                      {col.key === "draft" && (
+                        <button
+                          type="button"
+                          onClick={() => setIdeaForm({})}
+                          className="inline-flex items-center gap-1 text-3xs font-medium text-accent hover:text-accent/80"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Idea
+                        </button>
+                      )}
                     </div>
                     <div
                       className="flex-1 space-y-2 overflow-y-auto p-2"
@@ -639,9 +706,14 @@ function ContentCalendar() {
                           className="space-y-1.5 rounded-lg border border-border bg-background/70 p-2.5 shadow-sm transition-colors hover:border-accent/40"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-medium leading-snug line-clamp-2">
+                            <button
+                              type="button"
+                              onClick={() => setIdeaForm(ideaDraftOf(p))}
+                              title="Edit this idea"
+                              className="text-left text-xs font-medium leading-snug line-clamp-2 hover:text-accent"
+                            >
                               {p.title || "(untitled)"}
-                            </span>
+                            </button>
                             {p.funnel_stage && (
                               <span
                                 className={`shrink-0 inline-block rounded px-1 py-0.5 text-4xs font-mono uppercase ${pipelineFunnelChip(p.funnel_stage)}`}
@@ -650,6 +722,11 @@ function ContentCalendar() {
                               </span>
                             )}
                           </div>
+                          {contentTypeLabel(p.funnel_stage, p.content_type) && (
+                            <div className="text-3xs font-medium text-muted-foreground">
+                              {contentTypeLabel(p.funnel_stage, p.content_type)}
+                            </div>
+                          )}
                           {p.hook && (
                             <div className="line-clamp-2 text-2xs text-muted-foreground">
                               {p.hook}
@@ -703,10 +780,9 @@ function ContentCalendar() {
               })}
             </div>
             <p className="mt-3 text-2xs text-muted-foreground">
-              Tip: when a piece moves to <span className="font-mono">Ready to Post</span> the team's
-              posting-channel automation fires and it lands in the calendar above. New ideas land in{" "}
-              <span className="font-mono">Draft</span> by default — log content in Content Command
-              Center to start the pipeline.
+              New ideas land in <span className="font-mono">Draft</span>; click a card's title to
+              edit it. When a piece moves to <span className="font-mono">Ready to Post</span> the
+              team's posting-channel automation fires and it lands on the calendar above.
             </p>
           </div>
         )}
@@ -720,6 +796,18 @@ function ContentCalendar() {
           schedulingFor &&
           moveStatus.mutate({ id: schedulingFor.id, status: "ready_to_post", schedule })
         }
+      />
+
+      <ContentIdeaDialog
+        open={ideaForm !== null}
+        initial={ideaForm}
+        devBypass={devBypass}
+        onClose={() => setIdeaForm(null)}
+        onSaved={() => {
+          qc.invalidateQueries({ queryKey: ["content-pipeline"] });
+          qc.invalidateQueries({ queryKey: ["content-schedule"] });
+          qc.invalidateQueries({ queryKey: ["content"] });
+        }}
       />
 
       <Sheet open={!!openPiece} onOpenChange={(v) => !v && setOpenPiece(null)}>
@@ -752,6 +840,9 @@ function ContentCalendar() {
                   {openPiece.funnel_stage && (
                     <Badge variant="secondary" className="text-3xs">
                       {openPiece.funnel_stage}
+                      {contentTypeLabel(openPiece.funnel_stage, openPiece.content_type ?? null)
+                        ? ` · ${contentTypeLabel(openPiece.funnel_stage, openPiece.content_type ?? null)}`
+                        : ""}
                     </Badge>
                   )}
                   {openPiece.pipeline_status === "posted" && (
@@ -778,9 +869,15 @@ function ContentCalendar() {
                   </Block>
                 )}
 
-                <Block icon={FileText} title="Full script">
+                <Block
+                  icon={FileText}
+                  title={openPiece.script_mode === "hook_notes" ? "Notes" : "Full script"}
+                >
                   <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
-                    {openPiece.body || "No script written yet."}
+                    {openPiece.body ||
+                      (openPiece.script_mode === "hook_notes"
+                        ? "No notes — just the hook."
+                        : "No script written yet.")}
                   </pre>
                   <Button
                     size="sm"
@@ -823,6 +920,19 @@ function ContentCalendar() {
                 )}
 
                 <div className="flex flex-wrap gap-2 pt-2">
+                  {canViewPipeline && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setIdeaForm(ideaDraftOf(openPiece));
+                        setOpenPiece(null);
+                      }}
+                    >
+                      <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                  )}
                   <Button size="sm" asChild variant="outline">
                     <a href={gcalLink(openPiece)} target="_blank" rel="noreferrer">
                       <CalendarPlus className="h-3.5 w-3.5 mr-1.5" />

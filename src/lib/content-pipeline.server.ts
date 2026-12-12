@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ideaProblems, ideaRow, type ContentIdeaInput } from "./content-ideas";
 
 /**
  * Content Pipeline is restricted to Admin and Growth Operator — the only two
@@ -45,6 +46,8 @@ export type PipelinePiece = {
   voice_notes: string | null;
   why_it_works: string | null;
   posting_instructions: string | null;
+  content_type: string | null;
+  script_mode: string | null;
 };
 
 export async function getContentPipeline(
@@ -55,10 +58,12 @@ export async function getContentPipeline(
   const { data, error } = await supabase
     .from("content_pieces")
     .select(
-      "id, title, platform, source_platform, hook, body, cta, funnel_stage, angle, topic, pipeline_status, scheduled_date, scheduled_time, post_format, repurpose_plan, voice_notes, why_it_works, posting_instructions",
+      "id, title, platform, source_platform, hook, body, cta, funnel_stage, angle, topic, pipeline_status, scheduled_date, scheduled_time, post_format, repurpose_plan, voice_notes, why_it_works, posting_instructions, content_type, script_mode",
     )
     .eq("org_id", orgId)
-    .order("posted_at", { ascending: false, nullsFirst: false })
+    // Ideas have no posted_at yet: newest first among them, then posted work.
+    .order("posted_at", { ascending: false, nullsFirst: true })
+    .order("created_at", { ascending: false })
     .limit(300);
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as PipelinePiece[];
@@ -101,4 +106,42 @@ export async function updateContentPipelineStatus(
     .eq("org_id", orgId);
   if (error) throw new Error(error.message);
   return { ok: true };
+}
+
+/**
+ * Save a content idea: a new Draft in the pipeline, or edits to an existing
+ * piece. Same roles as the rest of the pipeline. A date puts it on the
+ * calendar; leaving the date blank keeps it in Draft as an idea.
+ */
+export async function saveContentIdea(
+  supabase: SupabaseClient,
+  userId: string,
+  input: ContentIdeaInput & { id?: string },
+): Promise<{ id: string }> {
+  const { orgId } = await requirePipelineAccess(supabase, userId);
+  const problems = ideaProblems(input);
+  if (problems.length) throw new Error(problems[0]);
+  const row = ideaRow(input);
+  // content_type / script_mode aren't in the generated types yet.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = supabase as any;
+  if (input.id) {
+    const { data, error } = await db
+      .from("content_pieces")
+      .update({ ...row, updated_at: new Date().toISOString() })
+      .eq("id", input.id)
+      .eq("org_id", orgId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("That idea no longer exists.");
+    return { id: data.id as string };
+  }
+  const { data, error } = await db
+    .from("content_pieces")
+    .insert({ ...row, org_id: orgId, created_by: userId, pipeline_status: "draft" })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  return { id: data.id as string };
 }
