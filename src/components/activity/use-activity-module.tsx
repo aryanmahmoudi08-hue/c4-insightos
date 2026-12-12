@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- legacy dynamic Supabase rows in this shared module */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCommissions } from "@/hooks/use-commissions";
+import { payoutFor, teamPayout } from "@/lib/commissions";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentOrg, useAuth } from "@/hooks/use-auth";
 import { useResourcePermissions } from "@/hooks/use-resource-permission";
@@ -153,7 +154,7 @@ export function useActivityModule({ role, title, subtitle }: Props) {
   const [speedSlaSelected, setSpeedSlaSelected] = useState<"within" | "outside" | null>(null);
   const isDialer = role === "inbound_dialer";
   const commissions = useCommissions();
-  const payoutPct = isDialer ? commissions.dialerPct : commissions.setterPct;
+  const roleRatePct = isDialer ? commissions.dialerPct : commissions.setterPct;
   // Part C3 — leaderboard's own metric selector + independent date range,
   // defaulting to inherit the page range until explicitly overridden.
   const [lbMetric, setLbMetric] = useState<string>("cash");
@@ -1166,6 +1167,54 @@ export function useActivityModule({ role, title, subtitle }: Props) {
     [prevRows, fxRates],
   );
   const cashCents = cashSum.usdCents;
+  // Their own rate (Settings → Commissions) when one rep is picked, else the
+  // role's. Same rules as Home's "Your numbers" (src/lib/commissions.ts).
+  const repKind = isDialer ? "dialer" : "setter";
+  const soleIdFor = (name: string) => {
+    const ids = setterIdsByName.get(name) ?? [];
+    return ids.length === 1 ? ids[0] : null;
+  };
+  // "All": each rep's EOD cash at their own rate, added up. A rep with no
+  // rate of their own uses the role's.
+  const teamPay = useMemo(() => {
+    if (member !== ALL_MEMBERS) return null;
+    const byName = new Map<string, NonNullable<typeof rows>>();
+    for (const r of rows ?? []) {
+      const list = byName.get(r.team_member_name) ?? [];
+      list.push(r);
+      byName.set(r.team_member_name, list);
+    }
+    return teamPayout(
+      [...byName].map(([name, list]) => ({
+        memberId: soleIdFor(name),
+        cashCents: sumNormalizedCents(
+          list,
+          (r) => r.cash_collected_cents,
+          (r) => r.original_currency,
+          (r) => r.activity_date,
+          fxRates,
+        ).usdCents,
+        selfSetCashCents: 0,
+      })),
+      repKind,
+      commissions,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [member, rows, fxRates, commissions, setterIdsByName, repKind]);
+  const onePay =
+    member === ALL_MEMBERS
+      ? null
+      : payoutFor({ kind: repKind, memberId: soleIdFor(member), rates: commissions, cashCents });
+  const hasOwnRates = Object.keys(commissions.byMember ?? {}).length > 0;
+  const payout =
+    member !== ALL_MEMBERS
+      ? onePay && { pct: onePay.pct as number | undefined, totalCents: onePay.totalCents }
+      : teamPay && {
+          // Reps with their own rates make one % meaningless for the team.
+          pct: hasOwnRates ? undefined : (roleRatePct ?? undefined),
+          totalCents: teamPay.totalCents,
+        };
+  const payoutPct = onePay?.pct ?? roleRatePct;
   const revCents = revSum.usdCents;
   const prevCashCents = prevCashSum.usdCents;
   const prevRevCents = prevRevSum.usdCents;
@@ -2231,8 +2280,8 @@ export function useActivityModule({ role, title, subtitle }: Props) {
           </div>
           <MoneyInstrument
             series={moneySeries}
-            payoutPct={payoutPct ?? undefined}
-            payoutCents={payoutPct == null ? undefined : (cashCents * payoutPct) / 100}
+            payoutPct={payout?.pct}
+            payoutCents={payout?.totalCents}
             cashRatePct={revCents ? (cashCents / revCents) * 100 : null}
             onCashClick={() => setSelected({ kind: "money", metric: "cash" })}
             fmtMoney={money}

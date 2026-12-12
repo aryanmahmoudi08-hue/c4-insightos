@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMyNumbers,
-  commissionPctFor,
   datesBetween,
   findMe,
   periodRange,
@@ -47,18 +46,6 @@ const base = {
   rates,
   fxRates: {},
 };
-
-describe("repKindOf / commissionPctFor", () => {
-  it("maps roster roles to rep kinds and their rate", () => {
-    expect(repKindOf("closer")).toBe("closer");
-    expect(repKindOf("dm_setter")).toBe("setter");
-    expect(repKindOf("inbound_dialer")).toBe("dialer");
-    expect(repKindOf("owner")).toBeNull();
-    expect(commissionPctFor("closer", rates)).toBe(10);
-    expect(commissionPctFor("setter", rates)).toBe(5);
-    expect(commissionPctFor("dialer", noRates)).toBeNull();
-  });
-});
 
 describe("findMe", () => {
   const roster = [
@@ -107,7 +94,7 @@ describe("buildMyNumbers", () => {
     });
     expect(n.cashCents).toBe(300_000);
     expect(n.revenueCents).toBe(900_000);
-    expect(n.commission).toEqual({ pct: 10, cents: 30_000 });
+    expect(n.commission).toMatchObject({ pct: 10, cents: 30_000, selfSet: null });
     expect(n.counts).toMatchObject({ booked: 2, showed: 2, closes: 1, applications: null });
     expect(n.daily).toHaveLength(11);
     expect(n.daily[1]).toEqual({ d: "2026-12-02", cash: 300_000, revenue: 900_000 });
@@ -129,7 +116,7 @@ describe("buildMyNumbers", () => {
         eod("2026-12-06", { calls_on_calendar: 2, sets: 5 }),
       ],
     });
-    expect(n.commission).toEqual({ pct: 5, cents: 10_000 });
+    expect(n.commission).toMatchObject({ pct: 5, totalCents: 10_000 });
     expect(n.counts).toMatchObject({
       booked: 9, // sets: 4 + 5
       showed: 3,
@@ -146,8 +133,28 @@ describe("buildMyNumbers", () => {
       rates: noRates,
       eod: [eod("2026-12-05", { cash_collected_cents: 100_000, dials: 80 })],
     });
-    expect(n.commission).toEqual({ pct: null, cents: null });
+    expect(n.commission).toBeNull();
     expect(n.counts.dials).toBe(80);
+  });
+
+  it("pays a closer the setter share on calls they set themselves, at their own rate", () => {
+    const n = buildMyNumbers({
+      ...base,
+      kind: "closer",
+      memberId: "m1",
+      rates: { ...rates, byMember: { m1: 12 } },
+      calls: [
+        call("2026-12-02T15:00:00Z", { cash_collected_cents: 500_000, self_booked: true }),
+        call("2026-12-03T15:00:00Z", { cash_collected_cents: 500_000 }),
+      ],
+    });
+    expect(n.commission).toMatchObject({
+      pct: 12,
+      ownRate: true,
+      cents: 120_000,
+      selfSet: { pct: 5, cashCents: 500_000, cents: 25_000 },
+      totalCents: 145_000,
+    });
   });
 
   it("carries verified cash and payment count, never adding them in", () => {

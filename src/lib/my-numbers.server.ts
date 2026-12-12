@@ -65,7 +65,7 @@ export async function getMyNumbers(
   // A call is theirs by account (calls.closer_id, written on newer reports)
   // or, on older reports with no closer_id, by the closer name on it.
   const CALL_COLS =
-    "scheduled_for, created_at, showed, closed, status, cancelled, cash_collected_cents, contract_value_cents, original_currency";
+    "scheduled_for, created_at, showed, closed, status, cancelled, cash_collected_cents, contract_value_cents, original_currency, self_booked";
   const inWindow = `and(scheduled_for.gte.${lo},scheduled_for.lte.${hi}),and(scheduled_for.is.null,created_at.gte.${lo},created_at.lte.${hi})`;
   const none = Promise.resolve({ data: [], error: null });
   const callsByAccount =
@@ -174,6 +174,7 @@ export async function getMyNumbers(
     matchedBy: me.matchedBy,
     numbers: buildMyNumbers({
       kind,
+      memberId: me.member.id,
       name,
       from: input.from,
       to: input.to,

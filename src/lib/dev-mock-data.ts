@@ -3149,6 +3149,7 @@ export function mockMyNumbers(
     return (seed - 1) / 2147483646;
   };
   const days = datesBetween(from, to);
+  let closesSoFar = 0;
   const calls = days.flatMap((d) =>
     Array.from({ length: 2 + Math.floor(rand() * 3) }, (_, i) => {
       const showed = rand() < 0.72;
@@ -3160,6 +3161,8 @@ export function mockMyNumbers(
         closed,
         cash_collected_cents: closed ? Math.round(200_000 + rand() * 300_000) : 0,
         contract_value_cents: closed ? Math.round(600_000 + rand() * 600_000) : 0,
+        // Every other close the closer set themselves.
+        self_booked: closed && closesSoFar++ % 2 === 0,
       };
     }),
   );

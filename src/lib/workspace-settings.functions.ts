@@ -44,6 +44,12 @@ const CommissionSettings = z.object({
   closerPct: Pct.default(null),
   setterPct: Pct.default(null),
   dialerPct: Pct.default(null),
+  /** team_members.id → that rep's own rate, overriding their role's. The
+   * client always sends the whole map. */
+  byMember: z.record(z.string(), z.number().min(0).max(100)).default({}),
+  /** A closer who sets their own call also earns the setter rate on its
+   * cash: no setter is paid on that deal. See src/lib/commissions.ts. */
+  selfSetEarnsSetterRate: z.boolean().default(true),
 });
 
 const FunnelInstrumentSettings = z.object({

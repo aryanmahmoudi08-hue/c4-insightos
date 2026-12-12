@@ -13,6 +13,7 @@ import { useDateRange } from "@/hooks/use-date-range";
 import { useServerFn } from "@tanstack/react-start";
 import { getHistoricalFxRatesFn } from "@/lib/fx.functions";
 import { collectFxPairs, sumNormalizedCents } from "@/lib/currency";
+import { payoutFor, teamPayout } from "@/lib/commissions";
 import { autoIngestCallSignalFn } from "@/lib/content-signals.functions";
 import { captureCallLifecycleEventsFn } from "@/lib/dispatch.functions";
 import { syncLeadStageFromCall } from "@/lib/crm-board.functions";
@@ -397,6 +398,26 @@ export function useCloserPage() {
         .limit(500);
       if (error) throw error;
       return data;
+    },
+  });
+
+  // Which calls in range the closer set themselves (the call report's "Who
+  // set this call?"), for the setter share of their payout. self_booked is
+  // ahead of the generated types, hence the casts.
+  const { data: selfSetCallIds } = useQuery({
+    queryKey: ["closer-self-set", orgId, range.from, range.to, devBypass],
+    enabled: !!orgId && !devBypass,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase
+        .from("calls")
+        .select("id")
+        .eq("org_id", orgId!)
+        .eq("self_booked" as never, true as never)
+        .gte("scheduled_for", `${range.from}T00:00:00`)
+        .lte("scheduled_for", `${range.to}T23:59:59`)
+        .limit(2000);
+      if (error) throw error;
+      return new Set((data ?? []).map((r) => r.id));
     },
   });
 
@@ -888,6 +909,91 @@ export function useCloserPage() {
   const downsells = useDayLogs ? setDowns : 0;
   const cashCents = useDayLogs ? Math.max(callsCash, setCash) : callsCash;
   const revCents = useDayLogs ? Math.max(callsRev, setRev) : callsRev;
+  // What's owed (Settings → Commissions; rules in src/lib/commissions.ts):
+  // each closer at their own rate, plus the setter share on calls they set
+  // themselves. Cash per closer comes from their call rows; when the day
+  // logs carry more cash than the call rows, nobody's share of the extra is
+  // known, so the whole total goes at the role rate instead.
+  const closerPayout = useMemo(() => {
+    const sum = (rows: typeof list) =>
+      sumNormalizedCents(
+        rows,
+        (c) => c.cash_collected_cents,
+        (c) => c.original_currency,
+        (c) => c.scheduled_for?.slice(0, 10),
+        currFxRates,
+      ).usdCents;
+    const selfSet = (rows: typeof list) => sum(rows.filter((c) => selfSetCallIds?.has(c.id)));
+    const closerIdFor = (name: string | null) => {
+      const n = (name ?? "").trim().toLowerCase();
+      const hits = rosterForm.all.filter(
+        (r) => r.role === "closer" && r.name.trim().toLowerCase() === n,
+      );
+      return hits.length === 1 ? hits[0].id : null;
+    };
+    if (member !== ALL_MEMBERS) {
+      const p = payoutFor({
+        kind: "closer",
+        memberId: closerIdFor(member),
+        rates: commissions,
+        cashCents,
+        selfSetCashCents: selfSet(list),
+      });
+      return (
+        p && {
+          pct: p.pct as number | undefined,
+          totalCents: p.totalCents,
+          selfSetCents: p.selfSet?.cents ?? 0,
+        }
+      );
+    }
+    if (cashCents > callsCash) {
+      const p = payoutFor({
+        kind: "closer",
+        rates: { ...commissions, byMember: {} },
+        cashCents,
+        selfSetCashCents: selfSet(list),
+      });
+      return (
+        p && {
+          pct: p.pct as number | undefined,
+          totalCents: p.totalCents,
+          selfSetCents: p.selfSet?.cents ?? 0,
+        }
+      );
+    }
+    const byCloser = new Map<string, typeof list>();
+    for (const c of list) {
+      const k = c.closer_name ?? "";
+      byCloser.set(k, [...(byCloser.get(k) ?? []), c]);
+    }
+    const t = teamPayout(
+      [...byCloser].map(([name, rows]) => ({
+        memberId: closerIdFor(name),
+        cashCents: sum(rows),
+        selfSetCashCents: selfSet(rows),
+      })),
+      "closer",
+      commissions,
+    );
+    const ownRates = Object.keys(commissions.byMember ?? {}).length > 0;
+    return (
+      t && {
+        pct: ownRates ? undefined : (commissions.closerPct ?? undefined),
+        totalCents: t.totalCents,
+        selfSetCents: t.selfSetCents,
+      }
+    );
+  }, [
+    member,
+    list,
+    cashCents,
+    callsCash,
+    commissions,
+    selfSetCallIds,
+    rosterForm.all,
+    currFxRates,
+  ]);
   const depositCount = list.filter((c) => (c.deposit_cents ?? 0) > 0).length;
   const depositAmountCents = list.reduce((sum, call) => sum + (call.deposit_cents ?? 0), 0);
   const paymentPlanCount = list.filter((call) => call.payment_plan === true).length;
@@ -1981,6 +2087,7 @@ export function useCloserPage() {
     devBypass,
     rosterForm,
     commissions,
+    closerPayout,
     demoMode,
     qc,
     getPerm,

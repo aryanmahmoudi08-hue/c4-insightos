@@ -12,6 +12,8 @@ import { useDateRange } from "@/hooks/use-date-range";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { useRepRoster } from "@/hooks/use-rep-roster";
 import { cn } from "@/lib/utils";
 import { browserTimeZone } from "@/lib/zoned-time";
 import { DISPLAY_TIMEZONES } from "@/hooks/use-display-timezone";
@@ -403,22 +405,36 @@ function SchedulingSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boolea
   );
 }
 
-const COMMISSION_FIELDS: Array<{ key: keyof CommissionSettingsT; label: string }> = [
+type RoleRateKey = "closerPct" | "setterPct" | "dialerPct";
+const COMMISSION_FIELDS: Array<{ key: RoleRateKey; label: string }> = [
   { key: "closerPct", label: "Closers" },
   { key: "setterPct", label: "DM setters" },
   { key: "dialerPct", label: "Inbound dialers" },
 ];
+const ROSTER_ROLE_LABEL: Record<string, string> = {
+  closer: "Closer",
+  dm_setter: "DM setter",
+  inbound_dialer: "Inbound dialer",
+};
+const roleRateKeyOf = (role: string): RoleRateKey =>
+  role === "closer" ? "closerPct" : role === "inbound_dialer" ? "dialerPct" : "setterPct";
+
+const pctFrom = (t: string) => (t.trim() === "" ? null : Number(t));
+const badPct = (v: number | null) => v != null && (!Number.isFinite(v) || v < 0 || v > 100);
 
 /**
- * What each role earns, as a percent of the cash they're credited with.
- * Blank means no payout line on that role's page — the app never assumes a
- * rate the business didn't give it.
+ * What each rep earns, as a percent of the cash they're credited with: a
+ * rate per role, an optional rate of a rep's own, and whether a closer who
+ * sets their own call also earns the setter rate on it. Blank means no
+ * payout line — the app never assumes a rate the business didn't give it.
+ * The rules themselves live in src/lib/commissions.ts.
  */
 function CommissionsSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boolean }) {
   const { devBypass } = useAuth();
   const qc = useQueryClient();
   const getFn = useServerFn(getWorkspaceSettingsFn);
   const updateFn = useServerFn(updateWorkspaceSettingsFn);
+  const roster = useRepRoster(orgId, devBypass);
 
   const { data, isLoading } = useQuery({
     queryKey: ["workspace-settings", orgId, devBypass],
@@ -427,38 +443,47 @@ function CommissionsSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boole
       devBypass ? Promise.resolve(DEFAULT_WORKSPACE_SETTINGS) : getFn({ data: { orgId: orgId! } }),
   });
 
-  const [draft, setDraft] = useState<Record<keyof CommissionSettingsT, string>>({
+  const [draft, setDraft] = useState<Record<RoleRateKey, string>>({
     closerPct: "",
     setterPct: "",
     dialerPct: "",
   });
+  const [memberDraft, setMemberDraft] = useState<Record<string, string>>({});
+  const [selfSet, setSelfSet] = useState(true);
   const [seeded, setSeeded] = useState(false);
   if (data && !seeded) {
     const c = data.commissions;
-    const str = (v: number | null) => (v == null ? "" : String(v));
+    const str = (v: number | null | undefined) => (v == null ? "" : String(v));
     setDraft({
       closerPct: str(c.closerPct),
       setterPct: str(c.setterPct),
       dialerPct: str(c.dialerPct),
     });
+    setMemberDraft(
+      Object.fromEntries(Object.entries(c.byMember ?? {}).map(([id, v]) => [id, String(v)])),
+    );
+    setSelfSet(c.selfSetEarnsSetterRate ?? true);
     setSeeded(true);
   }
 
-  const parsed = Object.fromEntries(
-    COMMISSION_FIELDS.map(({ key }) => {
-      const t = draft[key].trim();
-      return [key, t === "" ? null : Number(t)];
-    }),
-  ) as CommissionSettingsT;
-  const invalid = COMMISSION_FIELDS.some(({ key }) => {
-    const v = parsed[key];
-    return v != null && (!Number.isFinite(v) || v < 0 || v > 100);
-  });
+  const roleRates = Object.fromEntries(
+    COMMISSION_FIELDS.map(({ key }) => [key, pctFrom(draft[key])]),
+  ) as Record<RoleRateKey, number | null>;
+  const byMember: Record<string, number> = {};
+  for (const [id, t] of Object.entries(memberDraft)) {
+    const v = pctFrom(t);
+    if (v != null) byMember[id] = v;
+  }
+  const invalid =
+    COMMISSION_FIELDS.some(({ key }) => badPct(roleRates[key])) ||
+    Object.values(memberDraft).some((t) => badPct(pctFrom(t)));
+  const reps = roster.all.filter((r) => r.active || byMember[r.id] != null);
 
   const save = useMutation({
     mutationFn: async () => {
-      if (devBypass) return { ...DEFAULT_WORKSPACE_SETTINGS, commissions: parsed };
-      return updateFn({ data: { orgId: orgId!, commissions: parsed } });
+      const commissions = { ...roleRates, byMember, selfSetEarnsSetterRate: selfSet };
+      if (devBypass) return { ...DEFAULT_WORKSPACE_SETTINGS, commissions };
+      return updateFn({ data: { orgId: orgId!, commissions } });
     },
     onSuccess: (saved) => {
       toast.success("Commission rates saved");
@@ -470,35 +495,109 @@ function CommissionsSection({ orgId, isAdmin }: { orgId?: string; isAdmin: boole
   return (
     <Section
       title="Commissions"
-      description="Each role's cut of the cash they're credited with. Their page shows what's owed for the date range. Leave a role blank and no payout is shown for it."
+      description="Each rep's cut of the cash they're credited with. Their own page and Home show what's owed for the dates picked. Leave a rate blank and no payout is shown."
     >
       {isLoading ? (
         <div className="py-6 text-center text-xs text-muted-foreground">
           <Loader2 className="h-4 w-4 mx-auto animate-spin" />
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {COMMISSION_FIELDS.map(({ key, label }) => (
-              <div key={key} className="space-y-1">
-                <Label htmlFor={`commission-${key}`} className="text-xs">
-                  {label} (%)
-                </Label>
-                <Input
-                  id={`commission-${key}`}
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  max={100}
-                  step="0.5"
-                  placeholder="Not set"
-                  value={draft[key]}
-                  disabled={!isAdmin}
-                  onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
-                />
-              </div>
-            ))}
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <div className="text-xs font-medium">Rate by role</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {COMMISSION_FIELDS.map(({ key, label }) => (
+                <div key={key} className="space-y-1">
+                  <Label htmlFor={`commission-${key}`} className="text-xs text-muted-foreground">
+                    {label} (%)
+                  </Label>
+                  <Input
+                    id={`commission-${key}`}
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    placeholder="Not set"
+                    value={draft[key]}
+                    disabled={!isAdmin}
+                    onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
+
+          <div className="space-y-2">
+            <div>
+              <div className="text-xs font-medium">Rate for a specific rep</div>
+              <p className="text-2xs text-muted-foreground">
+                Overrides their role's rate. Leave blank to use the role's.
+              </p>
+            </div>
+            {reps.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-3 text-2xs text-muted-foreground">
+                No closers or setters on the team roster yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-border rounded-lg border border-border">
+                {reps.map((r) => {
+                  const fallback = roleRates[roleRateKeyOf(r.role)];
+                  return (
+                    <div key={r.id} className="flex items-center gap-3 px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="break-words text-sm">{r.name}</div>
+                        <div className="text-3xs text-muted-foreground">
+                          {ROSTER_ROLE_LABEL[r.role] ?? r.role}
+                          {!r.active && " · inactive"}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          aria-label={`${r.name}'s rate (%)`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={100}
+                          step="0.5"
+                          className="h-8 w-24 text-right"
+                          placeholder={fallback == null ? "Not set" : `${fallback} (role)`}
+                          value={memberDraft[r.id] ?? ""}
+                          disabled={!isAdmin}
+                          onChange={(e) =>
+                            setMemberDraft((d) => ({ ...d, [r.id]: e.target.value }))
+                          }
+                        />
+                        <span className="text-xs text-muted-foreground">%</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-start justify-between gap-4 rounded-lg border border-border px-3 py-3">
+            <div>
+              <Label htmlFor="commission-self-set" className="text-xs font-medium">
+                Closers earn the setter rate on calls they set themselves
+              </Label>
+              <p className="mt-0.5 text-2xs text-muted-foreground">
+                When a closer's call report says they set the call, no setter is paid on that deal.
+                With this on, the closer also gets the setter rate
+                {roleRates.setterPct != null ? ` (${roleRates.setterPct}%)` : ""} on that call's
+                cash.
+                {roleRates.setterPct == null && " Needs a DM setter rate to apply."}
+              </p>
+            </div>
+            <Switch
+              id="commission-self-set"
+              checked={selfSet}
+              disabled={!isAdmin}
+              onCheckedChange={setSelfSet}
+            />
+          </div>
+
           {invalid && <p className="text-3xs text-destructive">Use a percent from 0 to 100.</p>}
           {isAdmin ? (
             <Button

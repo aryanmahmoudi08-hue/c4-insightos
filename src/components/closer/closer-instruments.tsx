@@ -44,6 +44,7 @@ export function CloserInstruments({ p }: { p: CloserPageState }) {
   const {
     orgId,
     commissions,
+    closerPayout,
     demoMode,
     fmtMoney,
     closerMetrics,
@@ -126,8 +127,11 @@ export function CloserInstruments({ p }: { p: CloserPageState }) {
           { key: "offers", label: "Offers Made", value: prevOffers, spectrum: "mid" },
           { key: "closes", label: "Closes", value: prevClosed, spectrum: "hot" },
         ];
-        const payoutPct = commissions.closerPct;
-        const payoutCents = payoutPct == null ? undefined : (cashCents * payoutPct) / 100;
+        const payoutPct = closerPayout?.pct;
+        const payoutCents = closerPayout?.totalCents;
+        const payoutDetail = closerPayout?.selfSetCents
+          ? `incl. ${fmtMoney(closerPayout.selfSetCents)} setter share on self-set calls`
+          : undefined;
 
         type CallRow = (typeof list)[number];
         const stageFilter = (kind: string) => (c: CallRow) => {
@@ -1194,8 +1198,9 @@ export function CloserInstruments({ p }: { p: CloserPageState }) {
             <KpiBand items={chartedKpiItems} title="Closer · Key Metrics" />
             <MoneyInstrument
               series={moneySeries}
-              payoutPct={payoutPct ?? undefined}
+              payoutPct={payoutPct}
               payoutCents={payoutCents}
+              payoutDetail={payoutDetail}
               cashRatePct={cashRatePct}
               onCashClick={() => setSelected({ kind: "money", metric: "cash" })}
               fmtMoney={fmtMoney}

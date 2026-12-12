@@ -43,12 +43,6 @@ describe.skipIf(!isLocal)("your numbers on Home", () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.TEST_SUPABASE_SERVICE_ROLE_KEY;
     ws = await createTestWorkspace(admin, "my-numbers");
     stranger = await createTestWorkspace(admin, "my-numbers-stranger");
-    await admin
-      .from("organizations")
-      .update({
-        settings: { commissions: { closerPct: 10, setterPct: 5, dialerPct: null } },
-      } as never)
-      .eq("id", ws.orgId);
     [{ id: closerId }] = await insert("team_members", {
       org_id: ws.orgId,
       name: "Casey Closer",
@@ -61,6 +55,21 @@ describe.skipIf(!isLocal)("your numbers on Home", () => {
       role: "dm_setter",
     });
     await insert("team_members", { org_id: ws.orgId, name: "Other Closer", role: "closer" });
+    // Sam has a rate of their own; Casey uses the closer rate.
+    await admin
+      .from("organizations")
+      .update({
+        settings: {
+          commissions: {
+            closerPct: 10,
+            setterPct: 5,
+            dialerPct: null,
+            byMember: { [setterId]: 6 },
+            selfSetEarnsSetterRate: true,
+          },
+        },
+      } as never)
+      .eq("id", ws.orgId);
 
     const call = (closer: string, at: string, extra: object = {}) => ({
       org_id: ws.orgId,
@@ -72,10 +81,13 @@ describe.skipIf(!isLocal)("your numbers on Home", () => {
       cash_collected_cents: 0,
       contract_value_cents: 0,
       original_currency: "USD",
+      self_booked: false,
       ...extra,
     });
     await insert("calls", [
+      // Casey set this one themselves.
       call("casey closer", "2026-12-03T15:00:00Z", {
+        self_booked: true,
         closed: true,
         cash_collected_cents: 400_000,
         contract_value_cents: 1_200_000,
@@ -157,7 +169,14 @@ describe.skipIf(!isLocal)("your numbers on Home", () => {
       kind: "closer",
       cashCents: 400_000,
       revenueCents: 1_200_000,
-      commission: { pct: 10, cents: 40_000 },
+      // 10% of $4,000, plus the 5% setter share on the self-set call.
+      commission: expect.objectContaining({
+        pct: 10,
+        ownRate: false,
+        cents: 40_000,
+        selfSet: { pct: 5, cashCents: 400_000, cents: 20_000 },
+        totalCents: 60_000,
+      }),
       verified: { cents: 300_000, payments: 1 },
       counts: { booked: 3, showed: 3, closes: 1, payments: 1, applications: null },
     });
@@ -180,7 +199,7 @@ describe.skipIf(!isLocal)("your numbers on Home", () => {
         kind: "setter",
         cashCents: 200_000,
         revenueCents: 600_000,
-        commission: { pct: 5, cents: 10_000 },
+        commission: expect.objectContaining({ pct: 6, ownRate: true, totalCents: 12_000 }),
         verified: null,
         counts: { booked: 6, showed: 4, closes: 1, applications: 1, payments: null },
       });

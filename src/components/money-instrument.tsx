@@ -27,6 +27,7 @@ export function MoneyInstrument({
   series,
   payoutPct,
   payoutCents,
+  payoutDetail,
   cashRatePct,
   onCashClick,
   fmtMoney,
@@ -34,8 +35,11 @@ export function MoneyInstrument({
   series: MoneyPoint[];
   /** Omit both when there's no single payout rate to show (e.g. a company-wide
    * view blending multiple rep payout percentages) — the line just doesn't render. */
+  /** Leave out when reps on the page earn different rates. */
   payoutPct?: number;
   payoutCents?: number;
+  /** e.g. "incl. $200 setter share on self-set calls", shown after the amount. */
+  payoutDetail?: string;
   /** Cash Collected as % of Revenue Generated — the sheet metric "Cash Collected Rate," shown explicitly here rather than left implicit in the two chart layers. */
   cashRatePct?: number | null;
   onCashClick?: () => void;
@@ -146,10 +150,11 @@ export function MoneyInstrument({
             </span>
           </span>
         )}
-        {payoutPct !== undefined && payoutCents !== undefined && (
+        {payoutCents !== undefined && (
           <span>
-            Payout owed ({payoutPct}%):{" "}
+            Payout owed{payoutPct !== undefined ? ` (${payoutPct}%)` : ""}:{" "}
             <span className="font-sans tabular-nums text-foreground">{fmtMoney(payoutCents)}</span>
+            {payoutDetail && <span> · {payoutDetail}</span>}
           </span>
         )}
       </div>

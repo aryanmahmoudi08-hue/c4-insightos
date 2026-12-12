@@ -182,15 +182,16 @@ export function MyNumbers({ previewKind }: { previewKind?: RepKind | null }) {
                 </div>
                 <div className="rounded-lg border border-accent/40 bg-accent/[0.07] px-3 py-2">
                   <div className="text-2xs text-muted-foreground">
-                    Commission{n.commission.pct != null ? ` · ${n.commission.pct}%` : ""}
+                    Commission{n.commission ? ` · ${n.commission.pct}%` : ""}
+                    {n.commission?.selfSet ? ` + ${n.commission.selfSet.pct}%` : ""}
                   </div>
-                  {n.commission.cents != null ? (
+                  {n.commission ? (
                     <div className="mt-0.5 text-lg font-semibold tabular-nums text-accent">
-                      {money(n.commission.cents)}
+                      {money(n.commission.totalCents)}
                     </div>
                   ) : (
                     <div className="mt-1 text-2xs leading-snug text-muted-foreground">
-                      No rate set for {KIND_LABEL[n.kind].toLowerCase()}s.{" "}
+                      No rate set for you or your role.{" "}
                       {isAdmin ? (
                         <Link to="/settings" className="text-accent hover:underline">
                           Set it in Settings
@@ -202,10 +203,14 @@ export function MyNumbers({ previewKind }: { previewKind?: RepKind | null }) {
                   )}
                 </div>
               </div>
-              {n.commission.cents != null && (
+              {n.commission && (
                 <p className="text-3xs leading-snug text-muted-foreground">
-                  {n.commission.pct}% of the cash on your{" "}
-                  {isCloser ? "call reports" : "EOD reports"}, same as your own page.
+                  {n.commission.pct}%{n.commission.ownRate ? " (your rate)" : ""} of the cash on
+                  your {isCloser ? "call reports" : "EOD reports"}
+                  {n.commission.selfSet
+                    ? `, plus the ${n.commission.selfSet.pct}% setter share on ${money(n.commission.selfSet.cashCents)} from calls you set yourself`
+                    : ""}
+                  . Same as your own page.
                 </p>
               )}
             </div>

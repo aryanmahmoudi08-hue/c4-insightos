@@ -11,28 +11,16 @@
  * shown beside it when the workspace records payments; it is never added in.
  */
 import { usdCentsForRow, type HistoricalFxRateMap } from "./currency";
+import {
+  payoutFor,
+  repKindOf,
+  type CommissionRates,
+  type Payout,
+  type RepKind,
+} from "./commissions";
 import { localDate } from "./period-leaderboard";
 
-export type RepKind = "closer" | "setter" | "dialer";
-
-export function repKindOf(rosterRole: string | null | undefined): RepKind | null {
-  if (rosterRole === "closer") return "closer";
-  if (rosterRole === "dm_setter" || rosterRole === "setter") return "setter";
-  if (rosterRole === "inbound_dialer") return "dialer";
-  return null;
-}
-
-export type CommissionRates = {
-  closerPct: number | null;
-  setterPct: number | null;
-  dialerPct: number | null;
-};
-
-export function commissionPctFor(kind: RepKind, rates: CommissionRates): number | null {
-  const pct =
-    kind === "closer" ? rates.closerPct : kind === "dialer" ? rates.dialerPct : rates.setterPct;
-  return typeof pct === "number" && Number.isFinite(pct) ? pct : null;
-}
+export { repKindOf, type RepKind, type CommissionRates } from "./commissions";
 
 export type RosterMember = { id: string; name: string; role: string; user_id: string | null };
 
@@ -65,6 +53,8 @@ export type MyCallRow = {
   cash_collected_cents: number | null;
   contract_value_cents: number | null;
   original_currency?: string | null;
+  /** The closer set this call themselves. */
+  self_booked?: boolean | null;
 };
 
 export type MyEodRow = {
@@ -84,8 +74,8 @@ export type MyNumbers = {
   name: string;
   cashCents: number;
   revenueCents: number;
-  /** null pct = the workspace hasn't set a rate for this role. */
-  commission: { pct: number | null; cents: number | null };
+  /** null = no rate set for them or their role. */
+  commission: Payout | null;
   /** Cash credited to them from real payments; null when the workspace records none. */
   verified: { cents: number; payments: number } | null;
   counts: {
@@ -117,6 +107,8 @@ export function datesBetween(from: string, to: string): string[] {
 
 export function buildMyNumbers(input: {
   kind: RepKind;
+  /** Their roster id, for a rate of their own. */
+  memberId?: string | null;
   name: string;
   from: string;
   to: string;
@@ -138,6 +130,7 @@ export function buildMyNumbers(input: {
   let showed = 0;
   let closes = 0;
   let dials = 0;
+  let selfSetCash = 0;
   let fxIncomplete = false;
   const inRange = (d: string) => !!d && d >= from && d <= to;
 
@@ -153,6 +146,7 @@ export function buildMyNumbers(input: {
       if (ca.excluded || rv.excluded) fxIncomplete = true;
       cash += ca.usd;
       revenue += rv.usd;
+      if (c.self_booked) selfSetCash += ca.usd;
       const point = byDay.get(day);
       if (point) {
         point.cash += ca.usd;
@@ -194,13 +188,18 @@ export function buildMyNumbers(input: {
     }
   }
 
-  const pct = commissionPctFor(kind, input.rates);
   return {
     kind,
     name: input.name,
     cashCents: cash,
     revenueCents: revenue,
-    commission: { pct, cents: pct == null ? null : Math.round((cash * pct) / 100) },
+    commission: payoutFor({
+      kind,
+      memberId: input.memberId,
+      rates: input.rates,
+      cashCents: cash,
+      selfSetCashCents: selfSetCash,
+    }),
     verified: input.verified,
     counts: {
       booked,
