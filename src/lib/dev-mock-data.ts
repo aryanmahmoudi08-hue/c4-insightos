@@ -11,6 +11,7 @@ import type { MechanismKey } from "@/lib/content-mechanisms";
 import { addWeights, emptyWeights, scoreText } from "@/lib/content-mechanisms";
 import type { WeeklyReport } from "@/lib/weekly-report.server";
 import { computeDisqualified, disqualifiedLeadCount } from "@/lib/disqualification";
+import { buildMyNumbers, datesBetween } from "@/lib/my-numbers";
 import type { BoardSegment } from "./crm-board";
 
 export const DEV_BYPASS_ORG_ID = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -3134,4 +3135,55 @@ export function mockPeriodRows(): import("./period-leaderboard").PeriodRows {
     });
   }
   return rows;
+}
+
+/** Dev-bypass "Your numbers" on Home, built through the real buildMyNumbers. */
+export function mockMyNumbers(
+  kind: import("./my-numbers").RepKind,
+  from: string,
+  to: string,
+): import("./my-numbers").MyNumbers {
+  let seed = kind.length * 31;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const days = datesBetween(from, to);
+  const calls = days.flatMap((d) =>
+    Array.from({ length: 2 + Math.floor(rand() * 3) }, (_, i) => {
+      const showed = rand() < 0.72;
+      const closed = showed && rand() < 0.32;
+      return {
+        scheduled_for: `${d}T${14 + i}:00:00Z`,
+        created_at: `${d}T${14 + i}:00:00Z`,
+        showed,
+        closed,
+        cash_collected_cents: closed ? Math.round(200_000 + rand() * 300_000) : 0,
+        contract_value_cents: closed ? Math.round(600_000 + rand() * 600_000) : 0,
+      };
+    }),
+  );
+  const eod = days.map((d) => ({
+    activity_date: d,
+    cash_collected_cents: rand() < 0.35 ? Math.round(150_000 + rand() * 250_000) : 0,
+    total_revenue_cents: rand() < 0.35 ? Math.round(500_000 + rand() * 500_000) : 0,
+    calls_on_calendar: null,
+    sets: Math.round(3 + rand() * 5),
+    live_calls: Math.round(2 + rand() * 3),
+    closes: rand() < 0.3 ? 1 : 0,
+    dials: Math.round(90 + rand() * 80),
+  }));
+  return buildMyNumbers({
+    kind,
+    name: kind === "closer" ? "Dev Closer" : kind === "dialer" ? "Dev Dialer" : "Dev Setter",
+    from,
+    to,
+    timeZone: "UTC",
+    calls,
+    eod,
+    applications: kind === "closer" ? null : Math.round(days.length * 1.4),
+    verified: null,
+    rates: { closerPct: 10, setterPct: 5, dialerPct: 5 },
+    fxRates: {},
+  });
 }

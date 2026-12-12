@@ -20,6 +20,7 @@ import { HomeCloser } from "@/components/home/home-closer";
 import { HomeManager } from "@/components/home/home-manager";
 import { HomeAdmin } from "@/components/home/home-admin";
 import { HomeGrowth } from "@/components/home/home-growth";
+import { MyNumbers } from "@/components/home/my-numbers";
 
 export const Route = createFileRoute("/_authenticated/home")({ component: HomePage });
 
@@ -148,6 +149,24 @@ function HomePage() {
             Dev-only — simulates Home content, never real permissions.
           </span>
         </div>
+      )}
+
+      {/* The signed-in rep's own cash, revenue, commission and counts.
+          Renders nothing for someone who isn't on the team roster. */}
+      {orgId && (
+        <MyNumbers
+          previewKind={
+            !devPreviewActive
+              ? null
+              : previewKey === "closer"
+                ? "closer"
+                : previewKey === "inbound_dialer"
+                  ? "dialer"
+                  : previewKey === "dm_setter"
+                    ? "setter"
+                    : null
+          }
+        />
       )}
 
       {!orgId ? (
